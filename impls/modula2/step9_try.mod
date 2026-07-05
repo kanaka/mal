@@ -41,75 +41,6 @@ BEGIN
   RETURN ReadStr(line);
 END READ;
 
-(* IsMacroCall - Check if ast is a macro call *)
-PROCEDURE IsMacroCall(ast: MalVal; env: Env): BOOLEAN;
-VAR
-  first: MalVal;
-  found: BOOLEAN;
-  val: MalVal;
-BEGIN
-  (* Must be a non-empty list *)
-  IF (ast^.type # MAL_LIST) OR (ListLength(ast) = 0) THEN
-    RETURN FALSE;
-  END;
-
-  (* First element must be a symbol *)
-  first := ListGet(ast, 0);
-  IF first^.type # MAL_SYMBOL THEN
-    RETURN FALSE;
-  END;
-
-  (* Look up the symbol *)
-  val := EnvGetString(env, first^.strVal, found);
-  IF NOT found THEN
-    RETURN FALSE;
-  END;
-
-  (* Check if it's a macro *)
-  RETURN (val^.type = MAL_FUNCTION) AND val^.isMacro;
-END IsMacroCall;
-
-(* MacroExpand - Expand macros in ast *)
-PROCEDURE MacroExpand(ast: MalVal; env: Env): MalVal;
-VAR
-  macroFn, first: MalVal;
-  args: MalVal;
-  newEnv: Env;
-  i: CARDINAL;
-  curr: MalList;
-  evaledItem: MalVal;
-  found: BOOLEAN;
-BEGIN
-  (* Keep expanding while we have a macro call *)
-  WHILE IsMacroCall(ast, env) DO
-    (* Get the macro function *)
-    first := ListGet(ast, 0);
-    macroFn := EnvGetString(env, first^.strVal, found);
-
-    (* Collect arguments (don't evaluate them - macros get unevaluated args) *)
-    args := NewList();
-    FOR i := 1 TO ListLength(ast) - 1 DO
-      ListAppend(args, ListGet(ast, i));
-    END;
-
-    (* Create new environment for macro expansion *)
-    newEnv := NewEnvOuter(CAST(Env, macroFn^.closure));
-
-    (* Bind parameters to arguments *)
-    IF NOT Core.BindFunctionParams(macroFn^.params, args, newEnv) THEN
-      RETURN NewNil();
-    END;
-
-    (* Evaluate macro body to get expansion *)
-    ast := EVAL(macroFn^.body, newEnv);
-    IF HasError() THEN
-      RETURN ast;
-    END;
-  END;
-
-  RETURN ast;
-END MacroExpand;
-
 (* EVAL - Evaluate the AST with TCO *)
 PROCEDURE EVAL(astParam: MalVal; envParam: Env): MalVal;
 VAR
@@ -379,16 +310,6 @@ BEGIN
       (* Transform quasiquote to quote/unquote forms and continue *)
       ast := Core.Quasiquote(ListGet(ast, 1));
       (* Continue loop to evaluate the transformed AST *)
-
-  ELSIF (curr # NIL) AND IsSpecialForm(curr^.val, "macroexpand") THEN
-    (* macroexpand special form: (macroexpand form) *)
-      IF ListLength(ast) # 2 THEN
-        ClearError();
-        SetError("macroexpand requires exactly 1 argument");
-        RETURN NewNil();
-      END;
-      (* Return the macro-expanded form without evaluating it *)
-      RETURN MacroExpand(ListGet(ast, 1), env);
 
   ELSIF (curr # NIL) AND IsSpecialForm(curr^.val, "fn*") THEN
     (* fn* special form: (fn* (params...) body) *)
