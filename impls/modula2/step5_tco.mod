@@ -2,7 +2,6 @@ MODULE step5_tco;
 
 FROM StdChans IMPORT StdInChan, StdOutChan;
 FROM TextIO IMPORT WriteString, WriteLn, ReadString, SkipLine;
-FROM WholeIO IMPORT WriteCard;
 FROM IOChan IMPORT ReadResult, ChanId;
 IMPORT IOResult;
 
@@ -11,7 +10,7 @@ FROM Types IMPORT MalVal, MalType, MalList, FreeMalVal, NewNil, NewList, NewVect
 FROM SYSTEM IMPORT ADDRESS, CAST;
 FROM Reader IMPORT ReadStr, HasError, WriteErrorTo, ClearError, SetError, SetErrorString;
 FROM Printer IMPORT PrStr;
-FROM Env IMPORT Env, NewEnv, NewEnvOuter, EnvSetArray, EnvSetString, EnvGetArray, EnvGetString, EnvFindArray, GetEnvStats, GetCacheStats;
+FROM Env IMPORT Env, NewEnv, NewEnvOuter, EnvSetArray, EnvSetString, EnvGetArray, EnvGetString, EnvFindArray;
 IMPORT Core;
 FROM Strings IMPORT Assign, Concat, Equal;
 FROM DynString IMPORT String;
@@ -350,10 +349,6 @@ END InitReplEnv;
 VAR
   line: ARRAY [0..1023] OF CHAR;
   output: String;
-  (* Debug modula2 alloc internal linked lists.
-  creates, gets, getSteps, sets: CARDINAL;
-  cacheHits, cacheMisses: CARDINAL;
-  *)
 
 BEGIN
   stdin := StdInChan();
@@ -376,46 +371,5 @@ BEGIN
   END;
 
   WriteLn(stdout);
-
-  (* Debug modula2 alloc internal linked lists.
-  GetEnvStats(creates, gets, getSteps, sets);
-  GetCacheStats(cacheHits, cacheMisses);
-
-  WriteString(stdout, "=== Environment Profiling Stats ===");
-  WriteLn(stdout);
-  WriteString(stdout, "Environments created: ");
-  WriteCard(stdout, creates, 0);
-  WriteLn(stdout);
-  WriteString(stdout, "EnvGetArray calls: ");
-  WriteCard(stdout, gets, 0);
-  WriteLn(stdout);
-  WriteString(stdout, "EnvGetArray steps (comparisons): ");
-  WriteCard(stdout, getSteps, 0);
-  WriteLn(stdout);
-  WriteString(stdout, "EnvSetArray calls: ");
-  WriteCard(stdout, sets, 0);
-  WriteLn(stdout);
-  IF gets > 0 THEN
-    WriteString(stdout, "Avg steps per EnvGetArray: ");
-    WriteCard(stdout, getSteps DIV gets, 0);
-    WriteLn(stdout);
-  END;
-
-  WriteLn(stdout);
-  WriteString(stdout, "=== Cache Statistics ===");
-  WriteLn(stdout);
-  WriteString(stdout, "Cache hits: ");
-  WriteCard(stdout, cacheHits, 0);
-  WriteLn(stdout);
-  WriteString(stdout, "Cache misses: ");
-  WriteCard(stdout, cacheMisses, 0);
-  WriteLn(stdout);
-  IF (cacheHits + cacheMisses) > 0 THEN
-    WriteString(stdout, "Cache hit rate: ");
-    WriteCard(stdout, (cacheHits * 100) DIV (cacheHits + cacheMisses), 0);
-    WriteString(stdout, "%");
-    WriteLn(stdout);
-  END;
-  *)
 
 END step5_tco.
