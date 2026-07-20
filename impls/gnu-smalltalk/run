@@ -1,2 +1,3 @@
-#!/usr/bin/env bash
-exec gst -f $(dirname $0)/${STEP:-stepA_mal}.st "${@}"
+#!/bin/sh
+set -Cefu
+exec gst -f ${STEP:-stepA_mal}.st "$@"

@@ -1,2 +1,4 @@
-#!/usr/bin/env bash
-exec factor $(dirname $0)/${STEP:-stepA_mal}/${STEP:-stepA_mal}.factor "${@}"
+#!/bin/sh
+set -Cefu
+step=${STEP:-stepA_mal}
+exec factor $step/$step.factor "$@"

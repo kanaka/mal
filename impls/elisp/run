@@ -1,3 +1,5 @@
 #!/bin/sh
-dir=$(dirname $0)
-exec emacs -Q --batch -L $dir --eval "(setq text-quoting-style 'straight)" --load $dir/${STEP:-stepA_mal}.elc "${@}"
+set -Cefu
+exec emacs -Q --batch -L . \
+     --eval "(setq text-quoting-style 'straight)" \
+     --load ${STEP:-stepA_mal}.elc "$@"

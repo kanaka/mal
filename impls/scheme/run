@@ -1,26 +1,30 @@
-#!/usr/bin/env bash
-basedir=$(dirname $0)
+#!/bin/sh
+set -Cefu
 step=${STEP:-stepA_mal}
 
-if [[ -e /usr/share/kawa/lib/kawa.jar ]]; then
-    kawa=/usr/share/kawa/lib/kawa.jar
-elif [[ -e /usr/local/share/kawa/lib/kawa.jar ]]; then
-    kawa=/usr/local/share/kawa/lib/kawa.jar
-fi
-
-if [[ $(which sash 2>/dev/null) ]]; then
-    sagittarius=sash
-elif [[ $(which sagittarius 2>/dev/null) ]]; then
-    sagittarius=sagittarius
-fi
-
 case ${scheme_MODE:-chibi} in
-    chibi)       exec chibi-scheme -I$basedir $basedir/$step.scm      "${@}" ;;
-    kawa)        exec java -cp $kawa:$basedir/out $step               "${@}" ;;
-    gauche)      exec gosh -I$basedir $basedir/$step.scm              "${@}" ;;
-    chicken)     CHICKEN_REPOSITORY=$basedir/eggs exec $basedir/$step "${@}" ;;
-    sagittarius) exec $sagittarius -n -L$basedir $basedir/$step.scm   "${@}" ;;
-    cyclone)     exec $basedir/$step                                  "${@}" ;;
-    foment)      exec foment $basedir/$step.scm                       "${@}" ;;
-    *) echo "Invalid scheme_MODE: ${scheme_MODE}"; exit 2 ;;
+    chibi)       exec chibi-scheme $step.scm                         "$@" ;;
+    kawa)        if [ -e /usr/share/kawa/lib/kawa.jar ]; then
+                     kawa=/usr/share/kawa/lib/kawa.jar
+                  elif [ -e /usr/local/share/kawa/lib/kawa.jar ]; then
+                     kawa=/usr/local/share/kawa/lib/kawa.jar
+                 else
+                     echo >&2 'Failed to find kawa.jar.'
+                     exit 1
+                 fi
+                 exec java -cp $kawa:out $step                       "$@" ;;
+    gauche)      exec gosh -I. $step.scm                             "$@" ;;
+    chicken)     CHICKEN_REPOSITORY=eggs exec ./$step                "$@" ;;
+    sagittarius) if command -v sash >/dev/null 2>&1; then
+                     sagittarius=sash
+                 elif command -v sagittarius >/dev/null 2>&1; then
+                     sagittarius=sagittarius
+                 else
+                     echo >&2 'Failed to find sash or sagittarius.'
+                     exit 1
+                 fi
+                 exec $sagittarius -n -L. $step.scm                  "$@" ;;
+    cyclone)     exec ./$step                                        "$@" ;;
+    foment)      exec foment $step.scm                               "$@" ;;
+    *) echo "Invalid scheme_MODE: $scheme_MODE"; exit 2 ;;
 esac

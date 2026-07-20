@@ -1,2 +1,3 @@
-#!/usr/bin/env bash
-exec bash $(dirname $0)/${STEP:-stepA_mal}.sh "${@}"
+#!/bin/sh
+set -Cefu
+exec bash ${STEP:-stepA_mal}.sh "$@"

@@ -1,2 +1,13 @@
-#!/usr/bin/env bash
-exec $(dirname $0)/run_vhdl.sh $(dirname $0)/${STEP:-stepA_mal} "${@}"
+#!/bin/sh
+set -efu
+
+# ghdl doesn't allow passing command-line arguments to the VHDL program.  To
+# circumvent that, we write the command-line arguments as lines in
+# vhdl_argv.tmp, and read the content of that file at the beginning of the VHDL
+# program.
+
+for arg; do
+    echo "$arg"
+done > vhdl_argv.tmp
+
+exec ./${STEP:-stepA_mal}

@@ -1,5 +1,3 @@
-#!/usr/bin/perl
-
 use strict;
 use warnings FATAL => 'recursion';
 use File::Basename 'dirname';
@@ -221,7 +219,7 @@ sub REP {
 }
 
 # Command line arguments
-if ( $ARGV[0] eq '--raw' ) {
+if ( @ARGV and $ARGV[0] eq '--raw' ) {
     set_rl_mode('raw');
     shift @ARGV;
 }

@@ -1,4 +1,5 @@
-#!/usr/bin/env bash
+#!/bin/sh
+set -Cefu
 MAL_VBS_IMPL_NO_STDERR=1 MAL_VBS_IMPL_ECHO_STDIN=1 \
 WSLENV=MAL_VBS_IMPL_NO_STDERR/w:MAL_VBS_IMPL_ECHO_STDIN/w \
-cscript.exe -nologo "`wslpath -w "$(dirname $0)/${STEP:-stepA_mal}.vbs"`" "${@}"
+exec cscript.exe -nologo ${STEP:-stepA_mal}.vbs "$@"

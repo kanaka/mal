@@ -1,2 +1,3 @@
-#!/usr/bin/env bash
-exec php $(dirname $0)/${STEP:-stepA_mal}.php "${@}"
+#!/bin/sh
+set -Cefu
+exec php ${STEP:-stepA_mal}.php "$@"

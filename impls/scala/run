@@ -1,2 +1,3 @@
-#!/usr/bin/env bash
-exec java -classpath "$(dirname $0)/target/scala-2.11/mal.jar" "${STEP:-stepA_mal}" "$@"
+#!/bin/sh
+set -Cefu
+exec java -classpath target/scala-2.11/mal.jar ${STEP:-stepA_mal} "$@"

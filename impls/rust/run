@@ -1,2 +1,3 @@
 #!/bin/sh
-exec $(dirname $0)/target/release/${STEP:-stepA_mal} "${@}"
+set -Cefu
+exec target/release/${STEP:-stepA_mal} "$@"

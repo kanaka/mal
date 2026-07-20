@@ -1,2 +1,3 @@
-#!/usr/bin/env bash
-exec tclsh $(dirname $0)/${STEP:-stepA_mal}.tcl ${RAW:+--raw} "${@}"
+#!/bin/sh
+set -Cefu
+exec tclsh ${STEP:-stepA_mal}.tcl ${RAW:+--raw} "$@"

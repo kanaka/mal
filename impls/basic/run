@@ -1,8 +1,16 @@
 #!/usr/bin/env bash
-cd $(dirname $0)
-(echo "(def! -*ARGS*- (list $(for a in "${@}"; do echo -n " \"${a}\""; done)))") > .args.mal
+
+# #!/bin/sh
+# set -efu
+# lets the step0 test for qbasic times out.
+
+{
+    printf '(def! -*ARGS*- (list'
+    [ $# = 0 ] || printf ' "%s"' "$@"
+    echo '))'
+} > .args.mal
 case ${basic_MODE:-cbm} in
-    cbm)    exec cbmbasic ${STEP:-stepA_mal}.bas "${@}" ;;
-    qbasic) exec ./${STEP:-stepA_mal} "${@}" ;;
-    *)      echo "Invalid basic_MODE: ${basic_MODE}"; exit 2 ;;
+    cbm)    exec cbmbasic ${STEP:-stepA_mal}.bas "$@" ;;
+    qbasic) exec ./${STEP:-stepA_mal} "$@" ;;
+    *)      echo "Invalid basic_MODE: $basic_MODE"; exit 2 ;;
 esac
