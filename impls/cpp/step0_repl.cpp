@@ -2,20 +2,17 @@
 #include "ReadLine.h"
 
 #include <iostream>
-#include <memory>
 
 String READ(const String& input);
 String EVAL(const String& ast);
 String PRINT(const String& ast);
 String rep(const String& input);
 
-static ReadLine s_readLine("~/.mal-history");
-
-int main(int argc, char* argv[])
+int main(int, char*[])
 {
     String prompt = "user> ";
     String input;
-    while (s_readLine.get(prompt, input)) {
+    while (s_readLine_get(prompt, input)) {
         std::cout << rep(input) << "\n";
     }
     return 0;

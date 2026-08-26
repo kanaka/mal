@@ -1,70 +1,61 @@
-#include "MAL.h"
-
+#include "Core.h"
 #include "Environment.h"
+#include "Reader.h"
 #include "ReadLine.h"
 #include "Types.h"
+#include "Validation.h"
 
 #include <iostream>
-#include <memory>
 
 malValuePtr READ(const String& input);
 String PRINT(malValuePtr ast);
 static void installFunctions(malEnvPtr env);
 //  Installs functions and macros implemented in MAL.
 
+String rep(const String& input, malEnvPtr env);
+malValuePtr EVAL(malValuePtr ast, malEnvPtr env);
+
 static void makeArgv(malEnvPtr env, int argc, char* argv[]);
-static String safeRep(const String& input, malEnvPtr env);
 static malValuePtr quasiquote(malValuePtr obj);
 
-static ReadLine s_readLine("~/.mal-history");
-
-static malEnvPtr replEnv(new malEnv);
+const malEnvPtr replEnv(new malEnv);
 
 int main(int argc, char* argv[])
 {
     String prompt = "user> ";
     String input;
-    installCore(replEnv);
+    installCore();
     installFunctions(replEnv);
     makeArgv(replEnv, argc - 2, argv + 2);
     if (argc > 1) {
         String filename = escape(argv[1]);
-        safeRep(STRF("(load-file %s)", filename.c_str()), replEnv);
+        rep(STRF("(load-file %s)", filename.c_str()), replEnv);
         return 0;
     }
-    while (s_readLine.get(prompt, input)) {
-        String out = safeRep(input, replEnv);
-        if (out.length() > 0)
-            std::cout << out << "\n";
+    while (s_readLine_get(prompt, input)) {
+        std::cout << rep(input, replEnv) << "\n";
     }
     return 0;
 }
 
-static String safeRep(const String& input, malEnvPtr env)
+String rep(const String& input, malEnvPtr env)
 {
     try {
-        return rep(input, env);
+        return PRINT(EVAL(READ(input), env));
     }
-    catch (malEmptyInputException&) {
-        return String();
+    catch (malValuePtr& mv) {
+        std::cerr << "Error: " << PRINT(mv) << "\n";
+        return "";
     }
-    catch (String& s) {
-        return s;
-    };
 }
 
 static void makeArgv(malEnvPtr env, int argc, char* argv[])
 {
-    malValueVec* args = new malValueVec();
+    auto args = new malList();
     for (int i = 0; i < argc; i++) {
         args->push_back(mal::string(argv[i]));
     }
-    env->set("*ARGV*", mal::list(args));
-}
-
-String rep(const String& input, malEnvPtr env)
-{
-    return PRINT(EVAL(READ(input), env));
+    env->set("*ARGV*", malValuePtr(args));
 }
 
 malValuePtr READ(const String& input)
@@ -74,19 +65,28 @@ malValuePtr READ(const String& input)
 
 malValuePtr EVAL(malValuePtr ast, malEnvPtr env)
 {
-    if (!env) {
-        env = replEnv;
-    }
     while (1) {
 
-       const malEnvPtr dbgenv = env->find("DEBUG-EVAL");
-       if (dbgenv && dbgenv->get("DEBUG-EVAL")->isTrue()) {
+       auto dbgenv = env->get("DEBUG-EVAL");
+       if (dbgenv && dbgenv->isTrue()) {
            std::cout << "EVAL: " << PRINT(ast) << "\n";
        }
 
+        if (auto symbol = DYNAMIC_CAST(malSymbol, ast)) {
+            auto key = symbol->value();
+            auto value = env->get(key);
+            MAL_CHECK(value, "'%s' not found", key.c_str());
+            return value;
+        }
+        if (auto map = DYNAMIC_CAST(malHash, ast)) {
+            return map->fmap([env] (malValuePtr x) { return EVAL(x, env); });
+        }
+        if (auto vector = DYNAMIC_CAST(malVector, ast)) {
+            return vector->fmap([env] (malValuePtr x) { return EVAL(x, env); });
+        }
         const malList* list = DYNAMIC_CAST(malList, ast);
         if (!list || (list->count() == 0)) {
-            return ast->eval(env);
+            return ast;
         }
 
         // From here on down we are evaluating a non-empty list.
@@ -97,16 +97,16 @@ malValuePtr EVAL(malValuePtr ast, malEnvPtr env)
 
             if (special == "def!") {
                 checkArgsIs("def!", 2, argCount);
-                const malSymbol* id = VALUE_CAST(malSymbol, list->item(1));
+                const malSymbol* id = VALUE_CAST("def!", malSymbol, list->item(1));
                 return env->set(id->value(), EVAL(list->item(2), env));
             }
 
             if (special == "defmacro!") {
                 checkArgsIs("defmacro!", 2, argCount);
 
-                const malSymbol* id = VALUE_CAST(malSymbol, list->item(1));
+                const malSymbol* id = VALUE_CAST("defmacro!", malSymbol, list->item(1));
                 malValuePtr body = EVAL(list->item(2), env);
-                const malLambda* lambda = VALUE_CAST(malLambda, body);
+                const malLambda* lambda = VALUE_CAST("defmacro!", malLambda, body);
                 return env->set(id->value(), mal::macro(*lambda));
             }
 
@@ -124,15 +124,19 @@ malValuePtr EVAL(malValuePtr ast, malEnvPtr env)
                 checkArgsIs("fn*", 2, argCount);
 
                 const malSequence* bindings =
-                    VALUE_CAST(malSequence, list->item(1));
+                    VALUE_CAST("fn*", malSequence, list->item(1));
                 StringVec params;
                 for (int i = 0; i < bindings->count(); i++) {
                     const malSymbol* sym =
-                        VALUE_CAST(malSymbol, bindings->item(i));
+                        VALUE_CAST("fn*", malSymbol, bindings->item(i));
                     params.push_back(sym->value());
                 }
 
-                return mal::lambda(params, list->item(2), env);
+                malValuePtr body = list->item(2);
+                malLambda::ApplyFunc apply =
+                    [body, env, params] (malValueIter b, malValueIter e)
+                    { return EVAL(body, new malEnv(env, params, b, e)); };
+                return mal::lambda(apply, params, body, env);
             }
 
             if (special == "if") {
@@ -149,12 +153,13 @@ malValuePtr EVAL(malValuePtr ast, malEnvPtr env)
             if (special == "let*") {
                 checkArgsIs("let*", 2, argCount);
                 const malSequence* bindings =
-                    VALUE_CAST(malSequence, list->item(1));
-                int count = checkArgsEven("let*", bindings->count());
+                    VALUE_CAST("let*", malSequence, list->item(1));
+                int count = bindings->count();
+                checkArgsEven("let*", count);
                 malEnvPtr inner(new malEnv(env));
                 for (int i = 0; i < count; i += 2) {
                     const malSymbol* var =
-                        VALUE_CAST(malSymbol, bindings->item(i));
+                        VALUE_CAST("let*", malSymbol, bindings->item(i));
                     inner->set(var->value(), EVAL(bindings->item(i+1), inner));
                 }
                 ast = list->item(2);
@@ -175,36 +180,30 @@ malValuePtr EVAL(malValuePtr ast, malEnvPtr env)
         }
 
         // Now we're left with the case of a regular list to be evaluated.
-        malValuePtr op = EVAL(list->item(0), env);
-        if (const malLambda* lambda = DYNAMIC_CAST(malLambda, op)) {
-            if (lambda->isMacro()) {
-                ast = lambda->apply(list->begin()+1, list->end());
-                continue; // TCO
-            }
-            malValueVec* items = STATIC_CAST(malList, list->rest())->evalItems(env);
-            ast = lambda->getBody();
-            env = lambda->makeEnv(items->begin(), items->end());
+        auto op = VALUE_CAST("EVAL apply phase", malApplicable,
+                             EVAL(list->item(0), env));
+        auto lambda = dynamic_cast<malLambda*>(op);
+        if (lambda && lambda->isMacro()) {
+            ast = lambda->apply(list->begin()+1, list->end());
             continue; // TCO
         }
-        else {
-            malValueVec* items = STATIC_CAST(malList, list->rest())->evalItems(env);
-            return APPLY(op, items->begin(), items->end());
+        malValueVec items;
+        for (auto i = list->begin() + 1, e = list->end(); i != e; ++i) {
+            items.push_back(EVAL(*i, env));
         }
+        if (lambda) {
+            ast = lambda->getBody();
+            env = new malEnv(lambda->getEnv(), lambda->getBindings(),
+                             items.begin(), items.end());
+            continue; // TCO
+        }
+        return op->apply(items.begin(), items.end());
     }
 }
 
 String PRINT(malValuePtr ast)
 {
     return ast->print(true);
-}
-
-malValuePtr APPLY(malValuePtr op, malValueIter argsBegin, malValueIter argsEnd)
-{
-    const malApplicable* handler = DYNAMIC_CAST(malApplicable, op);
-    MAL_CHECK(handler != NULL,
-              "\"%s\" is not applicable", op->print(true).c_str());
-
-    return handler->apply(argsBegin, argsEnd);
 }
 
 static bool isSymbol(malValuePtr obj, const String& text)
@@ -236,7 +235,7 @@ static malValuePtr quasiquote(malValuePtr obj)
     if (unquoted)
         return unquoted;
 
-    malValuePtr res = mal::list(new malValueVec(0));
+    malValuePtr res = mal::list();
     for (int i=seq->count()-1; 0<=i; i--) {
         const malValuePtr elt     = seq->item(i);
         const malValuePtr spl_unq = starts_with(elt, "splice-unquote");
@@ -262,14 +261,3 @@ static void installFunctions(malEnvPtr env) {
         rep(function, env);
     }
 }
-
-// Added to keep the linker happy at step A
-malValuePtr readline(const String& prompt)
-{
-    String input;
-    if (s_readLine.get(prompt, input)) {
-        return mal::string(input);
-    }
-    return mal::nilValue();
-}
-

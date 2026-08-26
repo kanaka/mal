@@ -1,11 +1,14 @@
-#ifndef INCLUDE_ENVIRONMENT_H
-#define INCLUDE_ENVIRONMENT_H
+#pragma once
 
-#include "MAL.h"
+#include "String.h"
+#include "Types.h"
 
-#include <map>
+#include <gc/gc_allocator.h>
+#include <gc/gc_cpp.h>
 
-class malEnv : public RefCounted {
+#include <unordered_map>
+
+class malEnv : public gc {
 public:
     malEnv(malEnvPtr outer = NULL);
     malEnv(malEnvPtr outer,
@@ -13,17 +16,17 @@ public:
            malValueIter argsBegin,
            malValueIter argsEnd);
 
-    ~malEnv();
+    malValuePtr get(const String& symbol) const;
+    // NULL means not found
 
-    malValuePtr get(const String& symbol);
-    malEnvPtr   find(const String& symbol);
     malValuePtr set(const String& symbol, malValuePtr value);
-    malEnvPtr   getRoot();
 
 private:
-    typedef std::map<String, malValuePtr> Map;
+    typedef std::unordered_map<String, malValuePtr,
+                               std::hash<String>, std::equal_to<String>,
+                               gc_allocator<std::pair<const String,
+                                                      malValuePtr>>>
+        Map;
     Map m_map;
-    malEnvPtr m_outer;
+    const malEnvPtr m_outer;
 };
-
-#endif // INCLUDE_ENVIRONMENT_H

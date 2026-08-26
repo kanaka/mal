@@ -1,19 +1,16 @@
+#include "Debug.h"
 #include "Environment.h"
-#include "Types.h"
-
-#include <algorithm>
+#include "Validation.h"
 
 malEnv::malEnv(malEnvPtr outer)
 : m_outer(outer)
 {
-    TRACE_ENV("Creating malEnv %p, outer=%p\n", this, m_outer.ptr());
 }
 
 malEnv::malEnv(malEnvPtr outer, const StringVec& bindings,
                malValueIter argsBegin, malValueIter argsEnd)
-: m_outer(outer)
+: malEnv(outer)
 {
-    TRACE_ENV("Creating malEnv %p, outer=%p\n", this, m_outer.ptr());
     int n = bindings.size();
     auto it = argsBegin;
     for (int i = 0; i < n; i++) {
@@ -30,44 +27,19 @@ malEnv::malEnv(malEnvPtr outer, const StringVec& bindings,
     MAL_CHECK(it == argsEnd, "Too many parameters");
 }
 
-malEnv::~malEnv()
+malValuePtr malEnv::get(const String& symbol) const
 {
-    TRACE_ENV("Destroying malEnv %p, outer=%p\n", this, m_outer.ptr());
-}
-
-malEnvPtr malEnv::find(const String& symbol)
-{
-    for (malEnvPtr env = this; env; env = env->m_outer) {
-        if (env->m_map.find(symbol) != env->m_map.end()) {
-            return env;
-        }
-    }
-    return NULL;
-}
-
-malValuePtr malEnv::get(const String& symbol)
-{
-    for (malEnvPtr env = this; env; env = env->m_outer) {
+    for (auto env = this; env; env = env->m_outer) {
         auto it = env->m_map.find(symbol);
         if (it != env->m_map.end()) {
             return it->second;
         }
     }
-    MAL_FAIL("'%s' not found", symbol.c_str());
+    return NULL;
 }
 
 malValuePtr malEnv::set(const String& symbol, malValuePtr value)
 {
     m_map[symbol] = value;
     return value;
-}
-
-malEnvPtr malEnv::getRoot()
-{
-    // Work our way down the the global environment.
-    for (malEnvPtr env = this; ; env = env->m_outer) {
-        if (!env->m_outer) {
-            return env;
-        }
-    }
 }

@@ -1,7 +1,9 @@
-#include "MAL.h"
-#include "Types.h"
+#include "Debug.h"
+#include "Reader.h"
+#include "Validation.h"
 
 #include <regex>
+#include <functional>
 
 typedef std::regex              Regex;
 
@@ -114,16 +116,15 @@ void Tokeniser::skipWhitespace()
 
 static malValuePtr readAtom(Tokeniser& tokeniser);
 static malValuePtr readForm(Tokeniser& tokeniser);
-static void readList(Tokeniser& tokeniser, malValueVec* items,
+static void readList(Tokeniser& tokeniser,
+                     std::function<void(malValuePtr)> process,
                       const String& end);
 static malValuePtr processMacro(Tokeniser& tokeniser, const String& symbol);
 
 malValuePtr readStr(const String& input)
 {
     Tokeniser tokeniser(input);
-    if (tokeniser.eof()) {
-        throw malEmptyInputException();
-    }
+    MAL_CHECK(!tokeniser.eof(), "no MAL form in \"%s\"", input.c_str());
     return readForm(tokeniser);
 }
 
@@ -137,21 +138,24 @@ static malValuePtr readForm(Tokeniser& tokeniser)
 
     if (token == "(") {
         tokeniser.next();
-        std::unique_ptr<malValueVec> items(new malValueVec);
-        readList(tokeniser, items.get(), ")");
-        return mal::list(items.release());
+        auto items = new malList();
+        readList(tokeniser,
+                 [items] (malValuePtr x) { items->push_back(x); }, ")");
+        return malValuePtr(items);
     }
     if (token == "[") {
         tokeniser.next();
-        std::unique_ptr<malValueVec> items(new malValueVec);
-        readList(tokeniser, items.get(), "]");
-        return mal::vector(items.release());
+        auto items = new malVector();
+        readList(tokeniser,
+                 [items] (malValuePtr x) { items->push_back(x); }, "]");
+        return malValuePtr(items);
     }
     if (token == "{") {
         tokeniser.next();
         malValueVec items;
-        readList(tokeniser, &items, "}");
-        return mal::hash(items.begin(), items.end(), false);
+        readList(tokeniser,
+                 [&items] (malValuePtr x) { items.push_back(x); }, "}");
+        return mal::hash(items.begin(), items.end(), "{ } map literal");
     }
     return readAtom(tokeniser);
 }
@@ -162,7 +166,7 @@ static malValuePtr readAtom(Tokeniser& tokeniser)
         const char* token;
         const char* symbol;
     };
-    ReaderMacro macroTable[] = {
+    const static ReaderMacro macroTable[] = {
         { "@",   "deref" },
         { "`",   "quasiquote" },
         { "'",   "quote" },
@@ -174,7 +178,7 @@ static malValuePtr readAtom(Tokeniser& tokeniser)
         const char* token;
         malValuePtr value;
     };
-    Constant constantTable[] = {
+    const static Constant constantTable[] = {
         { "false",  mal::falseValue()  },
         { "nil",    mal::nilValue()          },
         { "true",   mal::trueValue()   },
@@ -209,7 +213,8 @@ static malValuePtr readAtom(Tokeniser& tokeniser)
     return mal::symbol(token);
 }
 
-static void readList(Tokeniser& tokeniser, malValueVec* items,
+static void readList(Tokeniser& tokeniser,
+                     std::function<void(malValuePtr)> process,
                       const String& end)
 {
     while (1) {
@@ -218,7 +223,7 @@ static void readList(Tokeniser& tokeniser, malValueVec* items,
             tokeniser.next();
             return;
         }
-        items->push_back(readForm(tokeniser));
+        process(readForm(tokeniser));
     }
 }
 

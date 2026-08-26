@@ -1,4 +1,21 @@
-uname_S := $(shell sh -c 'uname -s 2>/dev/null || echo not')
+step0 := step0_repl
+step1 := step1_read_print
+step2 := step2_eval
+step3 := step3_env
+step4 := step4_if_fn_do
+step5 := step5_tco
+step6 := step6_file
+step7 := step7_quote
+step8 := step8_macros
+step9 := step9_try
+stepA := stepA_mal
+
+step0A = $(step0) $(step1A)
+step1A = $(step1) $(step2) $(step3A)
+step3A = $(step3) $(step4A)
+step4A = $(step4) $(step5) $(step6) $(step7) $(step8) $(step9) $(stepA)
+
+uname_S != uname -s 2>/dev/null
 
 CXX=g++
 ifeq ($(uname_S),Darwin)
@@ -8,25 +25,20 @@ ifeq ($(uname_S),Darwin)
 	LIBPATHS=-L$(READLINE)/lib
 endif
 
-LD=$(CXX)
-AR=ar
+LINK.o = $(CXX) $(CXXFLAGS) $(CPPFLAGS) $(LDFLAGS)
 
 DEBUG=-ggdb
-CXXFLAGS=-O3 -Wall $(DEBUG) $(INCPATHS) -std=c++11
-LDFLAGS=-O3 $(DEBUG) $(LIBPATHS) -L. -lreadline -lhistory
+OPT = -O3
+WARN = -Wall -Wextra
+STDCXX = -std=c++11
 
-LIBSOURCES=Core.cpp Environment.cpp Reader.cpp ReadLine.cpp String.cpp \
-			Types.cpp Validation.cpp
-LIBOBJS=$(LIBSOURCES:%.cpp=%.o)
+CPPFLAGS += $(INCPATHS)
+CXXFLAGS += $(OPT) $(WARN) $(DEBUG) $(STDCXX)
+LDLIBS += $(LIBPATHS) -lreadline -lhistory -lgccpp -lgc
 
-MAINS=$(wildcard step*.cpp)
-TARGETS=$(MAINS:%.cpp=%)
+.PHONY:	all clean dist
 
-.PHONY:	all clean
-
-.SUFFIXES: .cpp .o
-
-all: $(TARGETS)
+all: $(step0A)
 
 dist: mal
 
@@ -34,18 +46,14 @@ mal: stepA_mal
 	cp $< $@
 
 .deps: *.cpp *.h
-	$(CXX) $(CXXFLAGS) -MM *.cpp > .deps
+	$(CXX) $(CXXFLAGS) $(CPPFLAGS) -MM *.cpp > .deps
 
-$(TARGETS): %: %.o libmal.a
-	$(LD) $^ -o $@ $(LDFLAGS)
-
-libmal.a: $(LIBOBJS)
-	$(AR) rcs $@ $^
-
-.cpp.o:
-	$(CXX) $(CXXFLAGS) -c $< -o $@
+$(step0A): ReadLine.o String.o
+$(step1A): Reader.o Types.o Validation.o
+$(step3A): Environment.o
+$(step4A): Core.o
 
 clean:
-	rm -rf *.o $(TARGETS) libmal.a .deps mal
+	rm -f *.o $(step0A) .deps mal
 
 -include .deps
