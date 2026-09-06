@@ -1,0 +1,57 @@
+IDENTIFICATION DIVISION.
+PROGRAM-ID. STEP4-IF-FN-DO.
+
+DATA DIVISION.
+WORKING-STORAGE SECTION.
+01 WS-INPUT         PIC X(1024).
+01 WS-OUTPUT        PIC X(1024).
+01 WS-EOF           PIC X VALUE 'N'.
+
+COPY "types.cpy".
+
+PROCEDURE DIVISION.
+MAIN-PROGRAM.
+    PERFORM ENV-INIT
+    PERFORM ENV-INIT-CORE
+    *> Self-hosted: (def! not (fn* (a) (if a false true)))
+    MOVE '(def! not (fn* (a) (if a false true)))'
+        TO WS-INPUT
+    PERFORM MAL-READ
+    PERFORM MAL-EVAL
+    PERFORM MAL-REP UNTIL WS-EOF = 'Y'
+    STOP RUN.
+
+MAL-REP.
+    DISPLAY "user> " WITH NO ADVANCING
+    ACCEPT WS-INPUT
+        ON EXCEPTION
+            MOVE 'Y' TO WS-EOF
+        NOT ON EXCEPTION
+            PERFORM MAL-READ
+            PERFORM MAL-EVAL
+            PERFORM MAL-PRINT
+    END-ACCEPT.
+
+MAL-READ.
+    PERFORM TOKENIZE
+    PERFORM READ-FORM.
+
+MAL-EVAL.
+    IF WS-AST-ROOT > 0
+        PERFORM MAL-EVAL-AST
+    END-IF.
+
+MAL-PRINT.
+    IF WS-AST-ROOT > 0
+        MOVE 'Y' TO WS-PRINT-READABLY
+        PERFORM PR-STR
+        DISPLAY FUNCTION TRIM(WS-OUTPUT)
+    END-IF.
+
+SLURP-FILE.
+    MOVE SPACES TO WS-STR-RESULT.
+
+COPY "reader.cpy".
+COPY "eval.cpy".
+COPY "env.cpy".
+COPY "printer.cpy".

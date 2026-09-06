@@ -1,0 +1,44 @@
+IDENTIFICATION DIVISION.
+PROGRAM-ID. STEP1-READ-PRINT.
+
+DATA DIVISION.
+WORKING-STORAGE SECTION.
+01 WS-INPUT         PIC X(1024).
+01 WS-OUTPUT        PIC X(1024).
+01 WS-EOF           PIC X VALUE 'N'.
+
+COPY "types.cpy".
+
+PROCEDURE DIVISION.
+MAIN-PROGRAM.
+    PERFORM MAL-REP UNTIL WS-EOF = 'Y'
+    STOP RUN.
+
+MAL-REP.
+    DISPLAY "user> " WITH NO ADVANCING
+    ACCEPT WS-INPUT
+        ON EXCEPTION
+            MOVE 'Y' TO WS-EOF
+        NOT ON EXCEPTION
+            PERFORM MAL-READ
+            PERFORM MAL-EVAL
+            PERFORM MAL-PRINT
+    END-ACCEPT.
+
+MAL-READ.
+    *> Node 1 is reserved for the scratch/result node in types.cpy.
+    MOVE 2 TO WS-NEXT-FREE
+    PERFORM TOKENIZE
+    PERFORM READ-FORM.
+
+MAL-EVAL.
+    CONTINUE.
+
+MAL-PRINT.
+    IF WS-AST-ROOT > 0
+        PERFORM PR-STR
+        DISPLAY FUNCTION TRIM(WS-OUTPUT)
+    END-IF.
+
+COPY "reader.cpy".
+COPY "printer.cpy".
