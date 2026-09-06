@@ -42,7 +42,7 @@ process guide](process/guide.md) there is also a [mal/make-a-lisp
 FAQ](docs/FAQ.md) where I attempt to answer some common questions.
 
 
-**3. Mal is implemented in 89 languages (95 different implementations and 118 runtime modes)**
+**3. Mal is implemented in 90 languages (96 different implementations and 119 runtime modes)**
 
 | Language | Creator |
 | -------- | ------- |
@@ -58,6 +58,7 @@ FAQ](docs/FAQ.md) where I attempt to answer some common questions.
 | [C#](#c-2) | [Joel Martin](https://github.com/kanaka)  |
 | [ChucK](#chuck) | [Vasilij Schneidermann](https://github.com/wasamasa) |
 | [Clojure](#clojure) (Clojure &amp; ClojureScript) | [Joel Martin](https://github.com/kanaka) |
+| [COBOL](#cobol) | [rococo](https://github.com/baroquelogic) |
 | [CoffeeScript](#coffeescript) | [Joel Martin](https://github.com/kanaka)  |
 | [Common Lisp](#common-lisp) | [Iqbal Ansari](https://github.com/iqbalansari) |
 | [Crystal](#crystal) | [Linda_pp](https://github.com/rhysd) |
@@ -366,6 +367,14 @@ however, to pass all tests, Clojure 1.8.0-RC4 is required.
 cd impls/clojure
 lein with-profile +stepX trampoline run
 ```
+
+### COBOL
+
+The COBOL implementation uses GnuCOBOL 3.2 or later. Build and run it with:
+
+    cd impls/cobol
+    make
+    ./run
 
 ### CoffeeScript
 

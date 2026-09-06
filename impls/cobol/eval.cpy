@@ -1,0 +1,2697 @@
+*> eval.cpy - Step 3: Eval with environments
+
+MAL-EVAL-AST.
+     MOVE 0 TO WS-EVAL-STACK-PTR
+     ADD 1 TO WS-EVAL-STACK-PTR
+     MOVE 1 TO WS-EVAL-STK-MODE(WS-EVAL-STACK-PTR)
+     MOVE WS-AST-ROOT
+          TO WS-EVAL-STK-NODE(WS-EVAL-STACK-PTR)
+     MOVE WS-CURRENT-ENV
+          TO WS-EVAL-STK-ENV(WS-EVAL-STACK-PTR)
+     MOVE 0 TO WS-EVAL-STK-CHILD(WS-EVAL-STACK-PTR)
+     MOVE 0 TO WS-EVAL-STK-EXTRA(WS-EVAL-STACK-PTR)
+     PERFORM EVAL-LOOP
+          UNTIL WS-EVAL-STACK-PTR = 0
+     MOVE WS-EVAL-RESULT TO WS-AST-ROOT.
+
+EVAL-LOOP.
+     EVALUATE WS-EVAL-STK-MODE(WS-EVAL-STACK-PTR)
+          WHEN 1 PERFORM EVAL-DISPATCH
+          WHEN 2 PERFORM EVAL-DEF-FINISH
+          WHEN 3 PERFORM EVAL-LET-BIND
+          WHEN 4 PERFORM EVAL-APPLY-CHILDREN
+          WHEN 5 PERFORM EVAL-APPLY-DO
+          WHEN 6 PERFORM EVAL-DO-STEP
+          WHEN 7 PERFORM EVAL-IF-DECIDE
+          WHEN 8 PERFORM EVAL-VECTOR-STEP
+          WHEN 9 PERFORM EVAL-MAP-STEP
+          WHEN 10 PERFORM EVAL-TRY-FINISH
+          WHEN 11 PERFORM EVAL-MACRO-EXPAND
+          WHEN 12 PERFORM EVAL-DEFMACRO-FINISH
+          WHEN 13 PERFORM EVAL-NATIVE-MAP-STEP
+          WHEN 14 PERFORM EVAL-SWAP-FINISH
+     END-EVALUATE.
+
+*> Mode 1: Evaluate the node
+EVAL-DISPATCH.
+     MOVE WS-EVAL-STK-NODE(WS-EVAL-STACK-PTR)
+          TO WS-EVAL-NODE
+     MOVE WS-EVAL-STK-ENV(WS-EVAL-STACK-PTR)
+          TO WS-EVAL-ENV
+     EVALUATE WS-NODE-TYPE(WS-EVAL-NODE)
+          WHEN WS-TYPE-INT
+               MOVE WS-EVAL-NODE TO WS-EVAL-RESULT
+               SUBTRACT 1 FROM WS-EVAL-STACK-PTR
+          WHEN WS-TYPE-NATIVE
+               MOVE WS-EVAL-NODE TO WS-EVAL-RESULT
+               SUBTRACT 1 FROM WS-EVAL-STACK-PTR
+          WHEN WS-TYPE-SYMBOL
+               MOVE FUNCTION TRIM(
+               WS-NODE-VALUE(WS-EVAL-NODE))
+               TO WS-ENV-KEY
+               PERFORM ENV-GET
+               MOVE WS-ENV-RESULT TO WS-EVAL-RESULT
+               SUBTRACT 1 FROM WS-EVAL-STACK-PTR
+          WHEN WS-TYPE-STRING
+               MOVE WS-EVAL-NODE TO WS-EVAL-RESULT
+               SUBTRACT 1 FROM WS-EVAL-STACK-PTR
+          WHEN WS-TYPE-NIL
+               MOVE WS-EVAL-NODE TO WS-EVAL-RESULT
+               SUBTRACT 1 FROM WS-EVAL-STACK-PTR
+          WHEN WS-TYPE-TRUE
+               MOVE WS-EVAL-NODE TO WS-EVAL-RESULT
+               SUBTRACT 1 FROM WS-EVAL-STACK-PTR
+          WHEN WS-TYPE-FALSE
+               MOVE WS-EVAL-NODE TO WS-EVAL-RESULT
+               SUBTRACT 1 FROM WS-EVAL-STACK-PTR
+          WHEN WS-TYPE-FN
+               MOVE WS-EVAL-NODE TO WS-EVAL-RESULT
+               SUBTRACT 1 FROM WS-EVAL-STACK-PTR
+          WHEN WS-TYPE-MACRO
+               MOVE WS-EVAL-NODE TO WS-EVAL-RESULT
+               SUBTRACT 1 FROM WS-EVAL-STACK-PTR
+          WHEN WS-TYPE-ATOM
+               MOVE WS-EVAL-NODE TO WS-EVAL-RESULT
+               SUBTRACT 1 FROM WS-EVAL-STACK-PTR
+          WHEN WS-TYPE-ERROR
+               MOVE WS-EVAL-NODE TO WS-EVAL-RESULT
+               SUBTRACT 1 FROM WS-EVAL-STACK-PTR
+          WHEN WS-TYPE-THROWN
+               MOVE WS-EVAL-NODE TO WS-EVAL-RESULT
+               SUBTRACT 1 FROM WS-EVAL-STACK-PTR
+          WHEN WS-TYPE-VECTOR
+               PERFORM EVAL-VECTOR-START
+          WHEN WS-TYPE-MAP
+               PERFORM EVAL-MAP-START
+          WHEN WS-TYPE-LIST
+               PERFORM EVAL-LIST-CHECK
+          WHEN OTHER
+               MOVE WS-EVAL-NODE TO WS-EVAL-RESULT
+               SUBTRACT 1 FROM WS-EVAL-STACK-PTR
+     END-EVALUATE.
+
+*> --- vector literal evaluation ---
+EVAL-VECTOR-START.
+     MOVE WS-NEXT-FREE TO WS-EVAL-CALC-RESULT
+     ADD 1 TO WS-NEXT-FREE
+     MOVE WS-TYPE-VECTOR TO WS-NODE-TYPE(WS-EVAL-CALC-RESULT)
+     MOVE SPACES TO WS-NODE-VALUE(WS-EVAL-CALC-RESULT)
+     MOVE WS-NODE-CHILD-COUNT(WS-EVAL-NODE)
+          TO WS-NODE-CHILD-COUNT(WS-EVAL-CALC-RESULT)
+     MOVE 0 TO WS-NODE-META(WS-EVAL-CALC-RESULT)
+     IF WS-NODE-CHILD-COUNT(WS-EVAL-NODE) = 0
+          MOVE WS-EVAL-CALC-RESULT TO WS-EVAL-RESULT
+          SUBTRACT 1 FROM WS-EVAL-STACK-PTR
+     ELSE
+          MOVE 8 TO WS-EVAL-STK-MODE(WS-EVAL-STACK-PTR)
+          MOVE 0 TO WS-EVAL-STK-CHILD(WS-EVAL-STACK-PTR)
+          MOVE WS-EVAL-CALC-RESULT TO WS-EVAL-STK-EXTRA(WS-EVAL-STACK-PTR)
+          MOVE WS-NODE-CHILD(WS-EVAL-NODE, 1)
+               TO WS-CHILD-TEMP
+          ADD 1 TO WS-EVAL-STACK-PTR
+          MOVE 1 TO WS-EVAL-STK-MODE(WS-EVAL-STACK-PTR)
+          MOVE WS-CHILD-TEMP TO WS-EVAL-STK-NODE(WS-EVAL-STACK-PTR)
+          MOVE WS-EVAL-ENV TO WS-EVAL-STK-ENV(WS-EVAL-STACK-PTR)
+          MOVE 0 TO WS-EVAL-STK-CHILD(WS-EVAL-STACK-PTR)
+          MOVE 0 TO WS-EVAL-STK-EXTRA(WS-EVAL-STACK-PTR)
+     END-IF.
+
+EVAL-VECTOR-STEP.
+     MOVE WS-EVAL-STK-NODE(WS-EVAL-STACK-PTR) TO WS-EVAL-NODE
+     MOVE WS-EVAL-STK-EXTRA(WS-EVAL-STACK-PTR) TO WS-EVAL-CALC-RESULT
+     MOVE WS-EVAL-STK-CHILD(WS-EVAL-STACK-PTR) TO WS-EVAL-CHILD-NODE
+     IF WS-NODE-TYPE(WS-EVAL-RESULT) = WS-TYPE-ERROR
+          OR WS-NODE-TYPE(WS-EVAL-RESULT) = WS-TYPE-THROWN
+          SUBTRACT 1 FROM WS-EVAL-STACK-PTR
+     ELSE
+          PERFORM EVAL-RESULT-TO-NODE
+          ADD 1 TO WS-EVAL-CHILD-NODE
+          MOVE WS-CHILD-TEMP
+               TO WS-NODE-CHILD(WS-EVAL-CALC-RESULT, WS-EVAL-CHILD-NODE)
+          MOVE WS-EVAL-CHILD-NODE TO WS-EVAL-STK-CHILD(WS-EVAL-STACK-PTR)
+          IF WS-EVAL-CHILD-NODE >= WS-NODE-CHILD-COUNT(WS-EVAL-NODE)
+               MOVE WS-EVAL-CALC-RESULT TO WS-EVAL-RESULT
+               SUBTRACT 1 FROM WS-EVAL-STACK-PTR
+          ELSE
+               ADD 1 TO WS-EVAL-CHILD-NODE
+               MOVE WS-NODE-CHILD(WS-EVAL-NODE, WS-EVAL-CHILD-NODE)
+                    TO WS-CHILD-TEMP
+               ADD 1 TO WS-EVAL-STACK-PTR
+               MOVE 1 TO WS-EVAL-STK-MODE(WS-EVAL-STACK-PTR)
+               MOVE WS-CHILD-TEMP TO WS-EVAL-STK-NODE(WS-EVAL-STACK-PTR)
+               MOVE WS-EVAL-STK-ENV(WS-EVAL-STACK-PTR - 1)
+                    TO WS-EVAL-STK-ENV(WS-EVAL-STACK-PTR)
+               MOVE 0 TO WS-EVAL-STK-CHILD(WS-EVAL-STACK-PTR)
+               MOVE 0 TO WS-EVAL-STK-EXTRA(WS-EVAL-STACK-PTR)
+          END-IF
+     END-IF.
+
+*> --- map literal evaluation (evaluate values, keep keys raw) ---
+EVAL-MAP-START.
+     MOVE WS-NEXT-FREE TO WS-EVAL-CALC-RESULT
+     ADD 1 TO WS-NEXT-FREE
+     MOVE WS-TYPE-MAP TO WS-NODE-TYPE(WS-EVAL-CALC-RESULT)
+     MOVE SPACES TO WS-NODE-VALUE(WS-EVAL-CALC-RESULT)
+     MOVE WS-NODE-CHILD-COUNT(WS-EVAL-NODE)
+          TO WS-NODE-CHILD-COUNT(WS-EVAL-CALC-RESULT)
+     MOVE 0 TO WS-NODE-META(WS-EVAL-CALC-RESULT)
+     IF WS-NODE-CHILD-COUNT(WS-EVAL-NODE) = 0
+          MOVE WS-EVAL-CALC-RESULT TO WS-EVAL-RESULT
+          SUBTRACT 1 FROM WS-EVAL-STACK-PTR
+     ELSE
+          MOVE 9 TO WS-EVAL-STK-MODE(WS-EVAL-STACK-PTR)
+          MOVE 0 TO WS-EVAL-STK-CHILD(WS-EVAL-STACK-PTR)
+          MOVE WS-EVAL-CALC-RESULT TO WS-EVAL-STK-EXTRA(WS-EVAL-STACK-PTR)
+          MOVE WS-NODE-CHILD(WS-EVAL-NODE, 1)
+               TO WS-NODE-CHILD(WS-EVAL-CALC-RESULT, 1)
+          IF WS-NODE-CHILD-COUNT(WS-EVAL-NODE) > 1
+               MOVE WS-NODE-CHILD(WS-EVAL-NODE, 2) TO WS-CHILD-TEMP
+               ADD 1 TO WS-EVAL-STACK-PTR
+               MOVE 1 TO WS-EVAL-STK-MODE(WS-EVAL-STACK-PTR)
+               MOVE WS-CHILD-TEMP TO WS-EVAL-STK-NODE(WS-EVAL-STACK-PTR)
+               MOVE WS-EVAL-ENV TO WS-EVAL-STK-ENV(WS-EVAL-STACK-PTR)
+               MOVE 0 TO WS-EVAL-STK-CHILD(WS-EVAL-STACK-PTR)
+               MOVE 0 TO WS-EVAL-STK-EXTRA(WS-EVAL-STACK-PTR)
+          ELSE
+               MOVE WS-EVAL-CALC-RESULT TO WS-EVAL-RESULT
+               SUBTRACT 1 FROM WS-EVAL-STACK-PTR
+          END-IF
+     END-IF.
+
+EVAL-MAP-STEP.
+     MOVE WS-EVAL-STK-NODE(WS-EVAL-STACK-PTR) TO WS-EVAL-NODE
+     MOVE WS-EVAL-STK-EXTRA(WS-EVAL-STACK-PTR) TO WS-EVAL-CALC-RESULT
+     MOVE WS-EVAL-STK-CHILD(WS-EVAL-STACK-PTR) TO WS-EVAL-CHILD-NODE
+     IF WS-NODE-TYPE(WS-EVAL-RESULT) = WS-TYPE-ERROR
+          OR WS-NODE-TYPE(WS-EVAL-RESULT) = WS-TYPE-THROWN
+          SUBTRACT 1 FROM WS-EVAL-STACK-PTR
+     ELSE
+          PERFORM EVAL-RESULT-TO-NODE
+          ADD 2 TO WS-EVAL-CHILD-NODE
+          MOVE WS-CHILD-TEMP
+               TO WS-NODE-CHILD(WS-EVAL-CALC-RESULT, WS-EVAL-CHILD-NODE)
+          MOVE WS-EVAL-CHILD-NODE TO WS-EVAL-STK-CHILD(WS-EVAL-STACK-PTR)
+          IF WS-EVAL-CHILD-NODE >= WS-NODE-CHILD-COUNT(WS-EVAL-NODE)
+               MOVE WS-EVAL-CALC-RESULT TO WS-EVAL-RESULT
+               SUBTRACT 1 FROM WS-EVAL-STACK-PTR
+          ELSE
+               ADD 1 TO WS-EVAL-CHILD-NODE
+               MOVE WS-NODE-CHILD(WS-EVAL-NODE, WS-EVAL-CHILD-NODE)
+                    TO WS-NODE-CHILD(WS-EVAL-CALC-RESULT, WS-EVAL-CHILD-NODE)
+               ADD 1 TO WS-EVAL-CHILD-NODE
+               IF WS-EVAL-CHILD-NODE <= WS-NODE-CHILD-COUNT(WS-EVAL-NODE)
+                    MOVE WS-NODE-CHILD(WS-EVAL-NODE, WS-EVAL-CHILD-NODE)
+                         TO WS-CHILD-TEMP
+                    ADD 1 TO WS-EVAL-STACK-PTR
+                    MOVE 1 TO WS-EVAL-STK-MODE(WS-EVAL-STACK-PTR)
+                    MOVE WS-CHILD-TEMP TO WS-EVAL-STK-NODE(WS-EVAL-STACK-PTR)
+                    MOVE WS-EVAL-STK-ENV(WS-EVAL-STACK-PTR - 1)
+                         TO WS-EVAL-STK-ENV(WS-EVAL-STACK-PTR)
+                    MOVE 0 TO WS-EVAL-STK-CHILD(WS-EVAL-STACK-PTR)
+                    MOVE 0 TO WS-EVAL-STK-EXTRA(WS-EVAL-STACK-PTR)
+               ELSE
+                    MOVE WS-EVAL-CALC-RESULT TO WS-EVAL-RESULT
+                    SUBTRACT 1 FROM WS-EVAL-STACK-PTR
+               END-IF
+          END-IF
+     END-IF.
+
+*> Check for special forms
+EVAL-LIST-CHECK.
+     MOVE WS-NODE-CHILD-COUNT(WS-EVAL-NODE)
+          TO WS-EVAL-CHILD-COUNT
+     IF WS-EVAL-CHILD-COUNT = 0
+          MOVE WS-EVAL-NODE TO WS-EVAL-RESULT
+          SUBTRACT 1 FROM WS-EVAL-STACK-PTR
+     ELSE
+          *> Get first child node
+          MOVE WS-NODE-CHILD(WS-EVAL-NODE, 1)
+               TO WS-CHILD-TEMP
+          IF WS-NODE-TYPE(WS-CHILD-TEMP) = WS-TYPE-SYMBOL
+               MOVE FUNCTION TRIM(
+                    WS-NODE-VALUE(WS-CHILD-TEMP))
+                    TO WS-EVAL-FN-NAME
+               EVALUATE WS-EVAL-FN-NAME
+                    WHEN 'def!'
+                         PERFORM EVAL-DEF-START
+                    WHEN 'let*'
+                         PERFORM EVAL-LET-START
+                    WHEN 'do'
+                         PERFORM EVAL-DO-START
+                    WHEN 'if'
+                         PERFORM EVAL-IF-START
+                    WHEN 'fn*'
+                         PERFORM EVAL-FN-CREATE
+                    WHEN 'defmacro!'
+                         PERFORM EVAL-DEFMACRO-START
+                    WHEN 'quote'
+                         PERFORM EVAL-QUOTE
+                    WHEN 'quasiquote'
+                         PERFORM EVAL-QUASIQUOTE
+                    WHEN 'try*'
+                         PERFORM EVAL-TRY-START
+                    WHEN OTHER
+                         PERFORM EVAL-APPLY-START
+               END-EVALUATE
+          ELSE
+               PERFORM EVAL-APPLY-START
+          END-IF
+     END-IF.
+
+*> --- def! ---
+EVAL-DEF-START.
+     *> Change frame to DEF-FINISH, store key node in EXTRA
+     MOVE 2 TO WS-EVAL-STK-MODE(WS-EVAL-STACK-PTR)
+     *> Key is child[2] (1-based) of list
+     MOVE WS-NODE-CHILD(WS-EVAL-NODE, 2)
+          TO WS-EVAL-CHILD-NODE
+     MOVE WS-EVAL-CHILD-NODE
+          TO WS-EVAL-STK-EXTRA(WS-EVAL-STACK-PTR)
+     *> Push EVAL for value = child[3] (1-based)
+     MOVE WS-NODE-CHILD(WS-EVAL-NODE, 3)
+          TO WS-EVAL-CHILD-NODE
+     ADD 1 TO WS-EVAL-STACK-PTR
+     MOVE 1 TO WS-EVAL-STK-MODE(WS-EVAL-STACK-PTR)
+     MOVE WS-EVAL-CHILD-NODE
+          TO WS-EVAL-STK-NODE(WS-EVAL-STACK-PTR)
+     MOVE WS-EVAL-ENV
+          TO WS-EVAL-STK-ENV(WS-EVAL-STACK-PTR)
+     MOVE 0 TO WS-EVAL-STK-CHILD(WS-EVAL-STACK-PTR)
+     MOVE 0 TO WS-EVAL-STK-EXTRA(WS-EVAL-STACK-PTR).
+
+EVAL-DEF-FINISH.
+     *> WS-EVAL-RESULT has the evaluated value
+     IF WS-NODE-TYPE(WS-EVAL-RESULT) NOT = WS-TYPE-ERROR
+          AND WS-NODE-TYPE(WS-EVAL-RESULT) NOT = WS-TYPE-THROWN
+          MOVE WS-EVAL-STK-ENV(WS-EVAL-STACK-PTR)
+               TO WS-EVAL-ENV
+          MOVE WS-EVAL-STK-EXTRA(WS-EVAL-STACK-PTR)
+               TO WS-EVAL-CHILD-NODE
+          MOVE FUNCTION TRIM(
+               WS-NODE-VALUE(WS-EVAL-CHILD-NODE))
+               TO WS-ENV-KEY
+          MOVE WS-EVAL-RESULT TO WS-ENV-VAL
+          PERFORM ENV-SET
+     END-IF
+     SUBTRACT 1 FROM WS-EVAL-STACK-PTR.
+
+*> --- let* ---
+EVAL-LET-START.
+     *> Create new child env
+     PERFORM ENV-NEW
+     *> Change frame to LET-BIND
+     MOVE 3 TO WS-EVAL-STK-MODE(WS-EVAL-STACK-PTR)
+     MOVE WS-NEW-ENV
+          TO WS-EVAL-STK-ENV(WS-EVAL-STACK-PTR)
+     *> EXTRA = original let* list (to find body later)
+     MOVE WS-EVAL-NODE
+          TO WS-EVAL-STK-EXTRA(WS-EVAL-STACK-PTR)
+     *> NODE = binding list = child[2] (1-based)
+     MOVE WS-NODE-CHILD(WS-EVAL-NODE, 2)
+          TO WS-EVAL-CHILD-NODE
+     MOVE WS-EVAL-CHILD-NODE
+          TO WS-EVAL-STK-NODE(WS-EVAL-STACK-PTR)
+     *> CHILD = 0 (first binding pair, 0-based)
+     MOVE 0 TO WS-EVAL-STK-CHILD(WS-EVAL-STACK-PTR)
+     *> Check if binding list is empty
+     IF WS-NODE-CHILD-COUNT(WS-EVAL-CHILD-NODE) = 0
+          *> No bindings, jump to body
+          PERFORM EVAL-LET-BODY
+     ELSE
+          *> Push EVAL for first value = binding child[2] (1-based)
+          MOVE WS-NODE-CHILD(WS-EVAL-CHILD-NODE, 2)
+               TO WS-CHILD-TEMP
+          ADD 1 TO WS-EVAL-STACK-PTR
+          MOVE 1 TO WS-EVAL-STK-MODE(WS-EVAL-STACK-PTR)
+          MOVE WS-CHILD-TEMP
+               TO WS-EVAL-STK-NODE(WS-EVAL-STACK-PTR)
+          MOVE WS-NEW-ENV
+               TO WS-EVAL-STK-ENV(WS-EVAL-STACK-PTR)
+          MOVE 0 TO WS-EVAL-STK-CHILD(WS-EVAL-STACK-PTR)
+          MOVE 0 TO WS-EVAL-STK-EXTRA(WS-EVAL-STACK-PTR)
+     END-IF.
+
+EVAL-LET-BIND.
+     *> Returning from eval of a binding value
+     IF WS-NODE-TYPE(WS-EVAL-RESULT) = WS-TYPE-ERROR
+          OR WS-NODE-TYPE(WS-EVAL-RESULT) = WS-TYPE-THROWN
+          SUBTRACT 1 FROM WS-EVAL-STACK-PTR
+     ELSE
+          MOVE WS-EVAL-STK-ENV(WS-EVAL-STACK-PTR)
+               TO WS-EVAL-ENV
+          MOVE WS-EVAL-STK-NODE(WS-EVAL-STACK-PTR)
+               TO WS-EVAL-NODE
+          MOVE WS-EVAL-STK-CHILD(WS-EVAL-STACK-PTR)
+               TO WS-EVAL-CHILD-NODE
+          *> Key = binding-list child[CHILD+1] (1-based)
+          ADD 1 TO WS-EVAL-CHILD-NODE
+          MOVE WS-NODE-CHILD(WS-EVAL-NODE,
+               WS-EVAL-CHILD-NODE)
+               TO WS-CHILD-TEMP
+          MOVE FUNCTION TRIM(
+               WS-NODE-VALUE(WS-CHILD-TEMP))
+               TO WS-ENV-KEY
+          MOVE WS-EVAL-RESULT TO WS-ENV-VAL
+          PERFORM ENV-SET
+          *> Move to next pair (CHILD was 0-based offset)
+          SUBTRACT 1 FROM WS-EVAL-CHILD-NODE
+          ADD 2 TO WS-EVAL-CHILD-NODE
+          MOVE WS-EVAL-CHILD-NODE
+               TO WS-EVAL-STK-CHILD(WS-EVAL-STACK-PTR)
+          IF WS-EVAL-CHILD-NODE >=
+               WS-NODE-CHILD-COUNT(WS-EVAL-NODE)
+               *> All bindings done, eval body
+               PERFORM EVAL-LET-BODY
+          ELSE
+               *> Push EVAL for next value = child[CHILD+2] (1-based)
+               ADD 2 TO WS-EVAL-CHILD-NODE
+               MOVE WS-NODE-CHILD(WS-EVAL-NODE,
+                    WS-EVAL-CHILD-NODE)
+                    TO WS-CHILD-TEMP
+               ADD 1 TO WS-EVAL-STACK-PTR
+               MOVE 1 TO WS-EVAL-STK-MODE(WS-EVAL-STACK-PTR)
+               MOVE WS-CHILD-TEMP
+                    TO WS-EVAL-STK-NODE(WS-EVAL-STACK-PTR)
+               MOVE WS-EVAL-ENV
+                    TO WS-EVAL-STK-ENV(WS-EVAL-STACK-PTR)
+               MOVE 0 TO WS-EVAL-STK-CHILD(WS-EVAL-STACK-PTR)
+               MOVE 0 TO WS-EVAL-STK-EXTRA(WS-EVAL-STACK-PTR)
+          END-IF
+     END-IF.
+
+EVAL-LET-BODY.
+     *> Replace LET-BIND frame with EVAL of body
+     MOVE WS-EVAL-STK-EXTRA(WS-EVAL-STACK-PTR)
+          TO WS-EVAL-NODE
+     *> Body = child[3] (1-based) of original let* list
+     MOVE WS-NODE-CHILD(WS-EVAL-NODE, 3)
+          TO WS-EVAL-CHILD-NODE
+     MOVE 1 TO WS-EVAL-STK-MODE(WS-EVAL-STACK-PTR)
+     MOVE WS-EVAL-CHILD-NODE
+          TO WS-EVAL-STK-NODE(WS-EVAL-STACK-PTR)
+     MOVE 0 TO WS-EVAL-STK-CHILD(WS-EVAL-STACK-PTR).
+
+*> --- do ---
+EVAL-DO-START.
+     *> Change frame to DO-STEP (mode 6)
+     MOVE 6 TO WS-EVAL-STK-MODE(WS-EVAL-STACK-PTR)
+     *> CHILD = 1 (0-based, skip 'do' symbol)
+     MOVE 1 TO WS-EVAL-STK-CHILD(WS-EVAL-STACK-PTR)
+     *> Push EVAL for first form = child[2] (1-based)
+     MOVE WS-NODE-CHILD(WS-EVAL-NODE, 2)
+          TO WS-CHILD-TEMP
+     ADD 1 TO WS-EVAL-STACK-PTR
+     MOVE 1 TO WS-EVAL-STK-MODE(WS-EVAl-STACK-PTR)
+     MOVE WS-CHILD-TEMP
+          TO WS-EVAL-STK-NODE(WS-EVAl-STACK-PTR)
+     MOVE WS-EVAL-ENV
+          TO WS-EVAL-STK-ENV(WS-EVAL-STACK-PTR)
+     MOVE 0 TO WS-EVAL-STK-CHILD(WS-EVAL-STACK-PTR)
+     MOVE 0 TO WS-EVAL-STK-EXTRA(WS-EVAL-STACK-PTR).
+
+EVAL-DO-STEP.
+     *> A do form has been evaluated
+     IF WS-NODE-TYPE(WS-EVAL-RESULT) = WS-TYPE-ERROR
+          OR WS-NODE-TYPE(WS-EVAL-RESULT) = WS-TYPE-THROWN
+          SUBTRACT 1 FROM WS-EVAL-STACK-PTR
+     ELSE
+          MOVE WS-EVAL-STK-NODE(WS-EVAL-STACK-PTR)
+               TO WS-EVAL-NODE
+          MOVE WS-EVAL-STK-ENV(WS-EVAL-STACK-PTR)
+               TO WS-EVAL-ENV
+          MOVE WS-EVAl-STK-CHILD(WS-EVAL-STACK-PTR)
+               TO WS-EVAL-CHILD-NODE
+          ADD 1 TO WS-EVAL-CHILD-NODE
+          MOVE WS-EVAL-CHILD-NODE
+               TO WS-EVAL-STK-CHILD(WS-EVAL-STACK-PTR)
+          IF WS-EVAL-CHILD-NODE >=
+               WS-NODE-CHILD-COUNT(WS-EVAL-NODE)
+               *> Last form done, result is WS-EVAL-RESULT
+               SUBTRACT 1 FROM WS-EVAL-STACK-PTR
+          ELSE
+               *> Push EVAL for next form
+               ADD 1 TO WS-EVAL-CHILD-NODE
+               MOVE WS-NODE-CHILD(WS-EVAL-NODE, WS-EVAL-CHILD-NODE)
+                    TO WS-CHILD-TEMP
+               ADD 1 TO WS-EVAL-STACK-PTR
+               MOVE 1 TO WS-EVAL-STK-MODE(WS-EVAL-STACK-PTR)
+               MOVE WS-CHILD-TEMP
+                    TO WS-EVAL-STK-NODE(WS-EVAL-STACK-PTR)
+               MOVE WS-EVAL-ENV
+                    TO WS-EVAL-STK-ENV(WS-EVAL-STACK-PTR)
+               MOVE 0 TO WS-EVAL-STK-CHILD(WS-EVAL-STACK-PTR)
+               MOVE 0 TO WS-EVAL-STK-EXTRA(WS-EVAL-STACK-PTR)
+          END-IF
+     END-IF.
+
+*> --- if ---
+EVAL-IF-START.
+     *> Change frame to IF-DECIDE(mode 7)
+     MOVE 7 TO WS-EVAL-STK-MODE(WS-EVAL-STACK-PTR)
+     *> Push EVAL for conditon = child[2] (1-based)
+     MOVE WS-NODE-CHILD(WS-EVAL-NODE, 2)
+          TO WS-CHILD-TEMP
+     ADD 1 TO WS-EVAL-STACK-PTR
+     MOVE 1 TO WS-EVAL-STK-MODE(WS-EVAL-STACK-PTR)
+     MOVE WS-CHILD-TEMP
+          TO WS-EVAL-STK-NODE(WS-EVAL-STACK-PTR)
+     MOVE WS-EVAL-ENV
+          TO WS-EVAL-STK-ENV(WS-EVAL-STACK-PTR)
+     MOVE 0 TO WS-EVAL-STK-CHILD(WS-EVAL-STACK-PTR)
+     MOVE 0 TO WS-EVAL-STK-EXTRA(WS-EVAL-STACK-PTR).
+
+EVAL-IF-DECIDE.
+     *> Condition has been evaluated
+     IF WS-NODE-TYPE(WS-EVAL-RESULT) = WS-TYPE-ERROR
+          OR WS-NODE-TYPE(WS-EVAL-RESULT) = WS-TYPE-THROWN
+          SUBTRACT 1 FROM WS-EVAL-STACK-PTR
+     ELSE
+          MOVE WS-EVAL-STK-NODE(WS-EVAL-STACK-PTR)
+               TO WS-EVAL-NODE
+          MOVE WS-EVAL-STK-ENV(WS-EVAL-STACK-PTR)
+               TO WS-EVAL-ENV
+          *> Check if result is nil or false (falsy)
+          IF WS-NODE-TYPE(WS-EVAL-RESULT) = WS-TYPE-NIL
+               OR WS-NODE-TYPE(WS-EVAL-RESULT) = WS-TYPE-FALSE
+               *> Falsy: eval else branch (child[4]) or return nil
+               IF WS-NODE-CHILD-COUNT(WS-EVAL-NODE) > 3
+                    MOVE WS-NODE-CHILD(WS-EVAL-NODE, 4)
+                         TO WS-CHILD-TEMP
+                    MOVE 1 TO WS-EVAL-STK-MODE(
+                         WS-EVAL-STACK-PTR)
+                    MOVE WS-CHILD-TEMP TO WS-EVAL-STK-NODE(
+                         WS-EVAL-STACK-PTR)
+                    MOVE 0 TO WS-EVAL-STK-CHILD(
+                         WS-EVAL-STACK-PTR)
+               ELSE
+                    *> No else branch, return nil
+                    MOVE WS-NEXT-FREE TO WS-EVAL-RESULT
+                    MOVE WS-TYPE-NIL
+                         TO WS-NODE-TYPE(WS-NEXT-FREE)
+                    MOVE 'nil'
+                         TO WS-NODE-VALUE(WS-NEXT-FREE)
+                    ADD 1 TO WS-NEXT-FREE
+                    SUBTRACT 1 FROM WS-EVAL-STACK-PTR
+               END-IF
+          ELSE
+               *> Truthy: eval then branch = child[3]
+               MOVE WS-NODE-CHILD(WS-EVAL-NODE, 3)
+                    TO WS-CHILD-TEMP
+               MOVE 1 TO WS-EVAL-STK-MODE(
+                    WS-EVAL-STACK-PTR)
+               MOVE WS-CHILD-TEMP TO WS-EVAL-STK-NODE(
+                    WS-EVAL-STACK-PTR)
+               MOVE 0 TO WS-EVAL-STK-CHILD(
+                    WS-EVAL-STACK-PTR)
+          END-IF
+     END-IF.
+
+*> --- fn* ---
+EVAL-FN-CREATE.
+     *> Create a closure node
+     MOVE WS-NEXT-FREE TO WS-EVAL-RESULT
+     ADD 1 TO WS-NEXT-FREE
+     MOVE WS-TYPE-FN
+          TO WS-NODE-TYPE(WS-EVAL-RESULT)
+     MOVE 3 TO WS-NODE-CHILD-COUNT(WS-EVAL-RESULT)
+     *> child[1] = captured env index
+     MOVE WS-EVAL-ENV
+          TO WS-NODE-CHILD(WS-EVAL-RESULT, 1)
+     *> child[2] = params list node
+     MOVE WS-NODE-CHILD(WS-EVAL-NODE, 2)
+          TO WS-NODE-CHILD(WS-EVAL-RESULT, 2)
+     *> child[3] = body node
+     MOVE WS-NODE-CHILD(WS-EVAL-NODE, 3)
+          TO WS-NODE-CHILD(WS-EVAL-RESULT, 3)
+     SUBTRACT 1 FROM WS-EVAL-STACK-PTR.
+
+EVAL-DEFMACRO-START.
+     MOVE 12 TO WS-EVAL-STK-MODE(WS-EVAL-STACK-PTR)
+     MOVE WS-NODE-CHILD(WS-EVAL-NODE, 2)
+          TO WS-EVAL-CHILD-NODE
+     MOVE WS-EVAL-CHILD-NODE
+          TO WS-EVAL-STK-EXTRA(WS-EVAL-STACK-PTR)
+     MOVE WS-NODE-CHILD(WS-EVAL-NODE, 3)
+          TO WS-EVAL-CHILD-NODE
+     ADD 1 TO WS-EVAL-STACK-PTR
+     MOVE 1 TO WS-EVAL-STK-MODE(WS-EVAL-STACK-PTR)
+     MOVE WS-EVAL-CHILD-NODE
+          TO WS-EVAL-STK-NODE(WS-EVAL-STACK-PTR)
+     MOVE WS-EVAL-ENV
+          TO WS-EVAL-STK-ENV(WS-EVAL-STACK-PTR)
+     MOVE 0 TO WS-EVAL-STK-CHILD(WS-EVAL-STACK-PTR)
+     MOVE 0 TO WS-EVAL-STK-EXTRA(WS-EVAL-STACK-PTR).
+
+EVAL-DEFMACRO-FINISH.
+     IF WS-NODE-TYPE(WS-EVAL-RESULT) = WS-TYPE-ERROR
+          OR WS-NODE-TYPE(WS-EVAL-RESULT) = WS-TYPE-THROWN
+          SUBTRACT 1 FROM WS-EVAL-STACK-PTR
+     ELSE
+          IF WS-NODE-TYPE(WS-EVAL-RESULT) NOT = WS-TYPE-FN
+               MOVE 'defmacro!: value is not a function'
+                    TO WS-STR-RESULT
+               PERFORM EVAL-MAKE-ERROR
+          ELSE
+               MOVE WS-NEXT-FREE TO WS-EVAL-CALC-RESULT
+               ADD 1 TO WS-NEXT-FREE
+               MOVE WS-TYPE-MACRO
+                    TO WS-NODE-TYPE(WS-EVAL-CALC-RESULT)
+               MOVE SPACES TO WS-NODE-VALUE(WS-EVAL-CALC-RESULT)
+               MOVE WS-NODE-CHILD-COUNT(WS-EVAL-RESULT)
+                    TO WS-NODE-CHILD-COUNT(WS-EVAL-CALC-RESULT)
+               MOVE WS-NODE-META(WS-EVAL-RESULT)
+                    TO WS-NODE-META(WS-EVAL-CALC-RESULT)
+               PERFORM VARYING WS-STR-IDX FROM 1 BY 1
+                    UNTIL WS-STR-IDX >
+                        WS-NODE-CHILD-COUNT(WS-EVAL-RESULT)
+                    MOVE WS-NODE-CHILD(WS-EVAL-RESULT, WS-STR-IDX)
+                         TO WS-NODE-CHILD(WS-EVAL-CALC-RESULT, WS-STR-IDX)
+               END-PERFORM
+               MOVE WS-EVAL-CALC-RESULT TO WS-EVAL-RESULT
+               MOVE WS-EVAL-STK-ENV(WS-EVAL-STACK-PTR)
+                    TO WS-EVAL-ENV
+               MOVE WS-EVAL-STK-EXTRA(WS-EVAL-STACK-PTR)
+                    TO WS-EVAL-CHILD-NODE
+               MOVE FUNCTION TRIM(
+                    WS-NODE-VALUE(WS-EVAL-CHILD-NODE))
+                    TO WS-ENV-KEY
+               MOVE WS-EVAL-RESULT TO WS-ENV-VAL
+               PERFORM ENV-SET
+          END-IF
+          SUBTRACT 1 FROM WS-EVAL-STACK-PTR
+     END-IF.
+
+*> --- quote ---
+EVAL-QUOTE.
+     IF WS-NODE-CHILD-COUNT(WS-EVAL-NODE) > 1
+          MOVE WS-NODE-CHILD(WS-EVAL-NODE, 2) TO WS-EVAL-RESULT
+     ELSE
+          MOVE WS-EVAL-NODE TO WS-EVAL-RESULT
+     END-IF
+     SUBTRACT 1 FROM WS-EVAL-STACK-PTR.
+
+EVAL-QUASIQUOTE.
+     IF WS-NODE-CHILD-COUNT(WS-EVAL-NODE) > 1
+          MOVE 0 TO WS-QQ-STACK-PTR
+          MOVE WS-NODE-CHILD(WS-EVAL-NODE, 2) TO WS-QQ-NODE
+          PERFORM QQ-BUILD
+          MOVE WS-QQ-RESULT TO WS-EVAL-RESULT
+     ELSE
+          MOVE WS-EVAL-NODE TO WS-EVAL-RESULT
+     END-IF
+     SUBTRACT 1 FROM WS-EVAL-STACK-PTR.
+
+EVAL-TRY-START.
+     MOVE 10 TO WS-EVAL-STK-MODE(WS-EVAL-STACK-PTR)
+     IF WS-NODE-CHILD-COUNT(WS-EVAL-NODE) > 2
+          MOVE WS-NODE-CHILD(WS-EVAL-NODE, 3)
+               TO WS-EVAL-STK-EXTRA(WS-EVAL-STACK-PTR)
+     ELSE
+          MOVE 0 TO WS-EVAL-STK-EXTRA(WS-EVAL-STACK-PTR)
+     END-IF
+     MOVE WS-NODE-CHILD(WS-EVAL-NODE, 2)
+          TO WS-EVAL-CHILD-NODE
+     ADD 1 TO WS-EVAL-STACK-PTR
+     MOVE 1 TO WS-EVAL-STK-MODE(WS-EVAL-STACK-PTR)
+     MOVE WS-EVAL-CHILD-NODE
+          TO WS-EVAL-STK-NODE(WS-EVAL-STACK-PTR)
+     MOVE WS-EVAL-ENV
+          TO WS-EVAL-STK-ENV(WS-EVAL-STACK-PTR)
+     MOVE 0 TO WS-EVAL-STK-CHILD(WS-EVAL-STACK-PTR)
+     MOVE 0 TO WS-EVAL-STK-EXTRA(WS-EVAL-STACK-PTR).
+
+EVAL-TRY-FINISH.
+     MOVE WS-EVAL-STK-EXTRA(WS-EVAL-STACK-PTR)
+          TO WS-EVAL-CHILD-NODE
+     IF WS-NODE-TYPE(WS-EVAL-RESULT) NOT = WS-TYPE-ERROR
+          AND WS-NODE-TYPE(WS-EVAL-RESULT) NOT = WS-TYPE-THROWN
+          SUBTRACT 1 FROM WS-EVAL-STACK-PTR
+     ELSE
+          IF WS-EVAL-CHILD-NODE > 0
+               AND WS-NODE-TYPE(WS-EVAL-CHILD-NODE) = WS-TYPE-LIST
+               AND WS-NODE-CHILD-COUNT(WS-EVAL-CHILD-NODE) = 3
+               MOVE WS-NODE-CHILD(WS-EVAL-CHILD-NODE, 1) TO WS-CHILD-TEMP
+               IF WS-NODE-TYPE(WS-CHILD-TEMP) = WS-TYPE-SYMBOL
+                    AND FUNCTION TRIM(WS-NODE-VALUE(WS-CHILD-TEMP))
+                        = 'catch*'
+                    MOVE WS-EVAL-STK-ENV(WS-EVAL-STACK-PTR)
+                         TO WS-EVAL-ENV
+                    PERFORM ENV-NEW
+                    MOVE WS-NEW-ENV TO WS-EVAL-ENV
+                    MOVE WS-NODE-CHILD(WS-EVAL-CHILD-NODE, 2)
+                         TO WS-CHILD-TEMP
+                    MOVE FUNCTION TRIM(
+                         WS-NODE-VALUE(WS-CHILD-TEMP))
+                         TO WS-ENV-KEY
+                    IF WS-NODE-TYPE(WS-EVAL-RESULT) = WS-TYPE-THROWN
+                         MOVE WS-NODE-CHILD(WS-EVAL-RESULT, 1)
+                              TO WS-ENV-VAL
+                    ELSE
+                         MOVE WS-NEXT-FREE TO WS-ENV-VAL
+                         ADD 1 TO WS-NEXT-FREE
+                         MOVE WS-TYPE-STRING TO WS-NODE-TYPE(WS-ENV-VAL)
+                         MOVE SPACES TO WS-NODE-VALUE(WS-ENV-VAL)
+                         MOVE WS-NODE-VALUE(WS-EVAL-RESULT)
+                              TO WS-NODE-VALUE(WS-ENV-VAL)
+                         MOVE 0 TO WS-NODE-CHILD-COUNT(WS-ENV-VAL)
+                         MOVE 0 TO WS-NODE-META(WS-ENV-VAL)
+                    END-IF
+                    PERFORM ENV-SET
+                    MOVE 1 TO WS-EVAL-STK-MODE(WS-EVAL-STACK-PTR)
+                    MOVE WS-NODE-CHILD(WS-EVAL-CHILD-NODE, 3)
+                         TO WS-EVAL-STK-NODE(WS-EVAL-STACK-PTR)
+                    MOVE WS-NEW-ENV
+                         TO WS-EVAL-STK-ENV(WS-EVAL-STACK-PTR)
+                    MOVE 0 TO WS-EVAL-STK-CHILD(WS-EVAL-STACK-PTR)
+                    MOVE 0 TO WS-EVAL-STK-EXTRA(WS-EVAL-STACK-PTR)
+               ELSE
+                    SUBTRACT 1 FROM WS-EVAL-STACK-PTR
+               END-IF
+          ELSE
+               SUBTRACT 1 FROM WS-EVAL-STACK-PTR
+          END-IF
+     END-IF.
+
+QQ-BUILD.
+     IF WS-NODE-TYPE(WS-QQ-NODE) = WS-TYPE-LIST
+          IF WS-NODE-CHILD-COUNT(WS-QQ-NODE) = 2
+               MOVE WS-NODE-CHILD(WS-QQ-NODE, 1) TO WS-CHILD-TEMP
+               IF WS-NODE-TYPE(WS-CHILD-TEMP) = WS-TYPE-SYMBOL
+                    AND FUNCTION TRIM(WS-NODE-VALUE(WS-CHILD-TEMP))
+                    = 'unquote'
+                    MOVE WS-NODE-CHILD(WS-QQ-NODE, 2) TO WS-QQ-ITEM
+                    PERFORM QQ-UNQUOTE
+                    MOVE WS-QQ-ITEM TO WS-QQ-RESULT
+               ELSE
+                    PERFORM QQ-BUILD-COLLECTION
+               END-IF
+          ELSE
+               PERFORM QQ-BUILD-COLLECTION
+          END-IF
+     ELSE IF WS-NODE-TYPE(WS-QQ-NODE) = WS-TYPE-VECTOR
+          PERFORM QQ-BUILD-COLLECTION
+     ELSE
+          MOVE WS-QQ-NODE TO WS-QQ-RESULT
+     END-IF
+     END-IF.
+
+QQ-BUILD-COLLECTION.
+     MOVE WS-NEXT-FREE TO WS-QQ-RESULT
+     ADD 1 TO WS-NEXT-FREE
+     MOVE WS-NODE-TYPE(WS-QQ-NODE) TO WS-NODE-TYPE(WS-QQ-RESULT)
+     MOVE SPACES TO WS-NODE-VALUE(WS-QQ-RESULT)
+     MOVE 0 TO WS-NODE-CHILD-COUNT(WS-QQ-RESULT)
+     MOVE 0 TO WS-NODE-META(WS-QQ-RESULT)
+     MOVE WS-NODE-CHILD-COUNT(WS-QQ-NODE) TO WS-QQ-COUNT
+     PERFORM VARYING WS-QQ-IDX FROM 1 BY 1
+          UNTIL WS-QQ-IDX > WS-QQ-COUNT
+          MOVE WS-NODE-CHILD(WS-QQ-NODE, WS-QQ-IDX) TO WS-CHILD-TEMP
+          IF WS-NODE-TYPE(WS-CHILD-TEMP) = WS-TYPE-LIST
+               AND WS-NODE-CHILD-COUNT(WS-CHILD-TEMP) = 2
+               MOVE WS-NODE-CHILD(WS-CHILD-TEMP, 1) TO WS-EVAL-CHILD-NODE
+               IF WS-NODE-TYPE(WS-EVAL-CHILD-NODE) = WS-TYPE-SYMBOL
+                    AND FUNCTION TRIM(
+                         WS-NODE-VALUE(WS-EVAL-CHILD-NODE))
+                    = 'splice-unquote'
+                    MOVE WS-NODE-CHILD(WS-CHILD-TEMP, 2) TO WS-QQ-ITEM
+                    PERFORM QQ-UNQUOTE
+                    IF WS-NODE-TYPE(WS-QQ-ITEM) = WS-TYPE-LIST
+                         OR WS-NODE-TYPE(WS-QQ-ITEM) = WS-TYPE-VECTOR
+                         PERFORM QQ-APPEND-SPREAD
+                    ELSE
+                         MOVE WS-QQ-ITEM TO WS-EVAL-RESULT
+                         PERFORM EVAL-RESULT-TO-NODE
+                         ADD 1 TO WS-NODE-CHILD-COUNT(WS-QQ-RESULT)
+                         MOVE WS-CHILD-TEMP TO WS-NODE-CHILD(WS-QQ-RESULT,
+                              WS-NODE-CHILD-COUNT(WS-QQ-RESULT))
+                    END-IF
+               ELSE
+                    PERFORM QQ-APPEND-CHILD
+               END-IF
+          ELSE
+               PERFORM QQ-APPEND-CHILD
+          END-IF
+     END-PERFORM.
+
+QQ-APPEND-CHILD.
+     ADD 1 TO WS-QQ-STACK-PTR
+     MOVE WS-QQ-NODE TO WS-QQ-STK-NODE(WS-QQ-STACK-PTR)
+     MOVE WS-QQ-RESULT TO WS-QQ-STK-RESULT(WS-QQ-STACK-PTR)
+     MOVE WS-QQ-IDX TO WS-QQ-STK-IDX(WS-QQ-STACK-PTR)
+     MOVE WS-QQ-COUNT TO WS-QQ-STK-COUNT(WS-QQ-STACK-PTR)
+     MOVE WS-CHILD-TEMP TO WS-QQ-NODE
+     PERFORM QQ-BUILD
+     MOVE WS-QQ-RESULT TO WS-EVAL-RESULT
+     PERFORM EVAL-RESULT-TO-NODE
+     MOVE WS-QQ-STK-NODE(WS-QQ-STACK-PTR) TO WS-QQ-NODE
+     MOVE WS-QQ-STK-RESULT(WS-QQ-STACK-PTR) TO WS-QQ-RESULT
+     MOVE WS-QQ-STK-IDX(WS-QQ-STACK-PTR) TO WS-QQ-IDX
+     MOVE WS-QQ-STK-COUNT(WS-QQ-STACK-PTR) TO WS-QQ-COUNT
+     SUBTRACT 1 FROM WS-QQ-STACK-PTR
+     ADD 1 TO WS-NODE-CHILD-COUNT(WS-QQ-RESULT)
+     MOVE WS-CHILD-TEMP TO WS-NODE-CHILD(WS-QQ-RESULT,
+          WS-NODE-CHILD-COUNT(WS-QQ-RESULT)).
+
+QQ-APPEND-SPREAD.
+     PERFORM VARYING WS-ENV-IDX FROM 1 BY 1
+          UNTIL WS-ENV-IDX > WS-NODE-CHILD-COUNT(WS-QQ-ITEM)
+          ADD 1 TO WS-NODE-CHILD-COUNT(WS-QQ-RESULT)
+          MOVE WS-NODE-CHILD(WS-QQ-ITEM, WS-ENV-IDX)
+               TO WS-NODE-CHILD(WS-QQ-RESULT,
+                    WS-NODE-CHILD-COUNT(WS-QQ-RESULT))
+     END-PERFORM.
+
+QQ-UNQUOTE.
+     IF WS-NODE-TYPE(WS-QQ-ITEM) = WS-TYPE-SYMBOL
+          MOVE FUNCTION TRIM(WS-NODE-VALUE(WS-QQ-ITEM)) TO WS-ENV-KEY
+          PERFORM ENV-GET
+          MOVE WS-ENV-RESULT TO WS-QQ-ITEM
+     END-IF.
+
+*> --- Function application ---
+EVAL-APPLY-START.
+     *> Save node pool watermark so TCO can recycle temp nodes
+     MOVE WS-NEXT-FREE TO WS-EVAL-STK-MARK(WS-EVAL-STACK-PTR)
+     *> Change frame to APPLY-CHILDREN
+     MOVE 4 TO WS-EVAL-STK-MODE(WS-EVAL-STACK-PTR)
+     MOVE 0 TO WS-EVAL-STK-CHILD(WS-EVAL-STACK-PTR)
+     *> Push EVAL for first child = child[1] (1-based)
+     MOVE WS-NODE-CHILD(WS-EVAL-NODE, 1)
+          TO WS-CHILD-TEMP
+     ADD 1 TO WS-EVAL-STACK-PTR
+     MOVE 1 TO WS-EVAL-STK-MODE(WS-EVAL-STACK-PTR)
+     MOVE WS-CHILD-TEMP
+          TO WS-EVAL-STK-NODE(WS-EVAL-STACK-PTR)
+     MOVE WS-EVAL-ENV
+          TO WS-EVAL-STK-ENV(WS-EVAL-STACK-PTR)
+     MOVE 0 TO WS-EVAL-STK-CHILD(WS-EVAL-STACK-PTR)
+     MOVE 0 TO WS-EVAL-STK-EXTRA(WS-EVAL-STACK-PTR).
+
+EVAL-APPLY-CHILDREN.
+     *> Copy result type+val into per-frame ARG slot (no node index stored)
+     MOVE WS-EVAL-STK-NODE(WS-EVAL-STACK-PTR)
+          TO WS-EVAL-NODE
+     MOVE WS-EVAL-STK-ENV(WS-EVAL-STACK-PTR)
+          TO WS-EVAL-ENV
+     MOVE WS-NODE-CHILD-COUNT(WS-EVAL-NODE)
+          TO WS-EVAL-CHILD-COUNT
+     IF WS-NODE-TYPE(WS-EVAL-RESULT) = WS-TYPE-ERROR
+          OR WS-NODE-TYPE(WS-EVAL-RESULT) = WS-TYPE-THROWN
+          SUBTRACT 1 FROM WS-EVAL-STACK-PTR
+     ELSE
+          MOVE WS-EVAL-STK-CHILD(WS-EVAL-STACK-PTR)
+               TO WS-EVAL-CHILD-NODE
+          *> WS-EVAL-CHILD-NODE is 0-based; ARG slot is 1-based
+          ADD 1 TO WS-EVAL-CHILD-NODE
+          MOVE WS-EVAL-CHILD-NODE TO WS-STR-IDX
+          MOVE WS-EVAL-RESULT TO WS-CHILD-TEMP
+          PERFORM EVAL-STORE-NODE-IN-ARG
+          *> Advance child counter
+          MOVE WS-EVAL-CHILD-NODE
+               TO WS-EVAL-STK-CHILD(WS-EVAL-STACK-PTR)
+          IF WS-EVAL-CHILD-NODE = 1
+               AND WS-EVAL-STK-ARG-TP(WS-EVAL-STACK-PTR, 1)
+                   = WS-TYPE-MACRO
+               PERFORM VARYING WS-STR-IDX FROM 2 BY 1
+                    UNTIL WS-STR-IDX > WS-EVAL-CHILD-COUNT
+                    MOVE WS-NODE-CHILD(WS-EVAL-NODE, WS-STR-IDX)
+                         TO WS-CHILD-TEMP
+                    PERFORM EVAL-STORE-NODE-IN-ARG
+               END-PERFORM
+               MOVE WS-EVAL-CHILD-COUNT
+                    TO WS-EVAL-STK-CHILD(WS-EVAL-STACK-PTR)
+               MOVE 5 TO WS-EVAL-STK-MODE(WS-EVAL-STACK-PTR)
+          ELSE
+               IF WS-EVAL-CHILD-NODE >= WS-EVAL-CHILD-COUNT
+                    *> All children done, switch to APPLY-DO
+                    MOVE 5 TO WS-EVAL-STK-MODE(WS-EVAL-STACK-PTR)
+               ELSE
+                    *> Push EVAL for next child
+                    ADD 1 TO WS-EVAL-CHILD-NODE
+                    MOVE WS-NODE-CHILD(WS-EVAL-NODE,
+                         WS-EVAL-CHILD-NODE)
+                         TO WS-CHILD-TEMP
+                    ADD 1 TO WS-EVAL-STACK-PTR
+                    MOVE 1 TO WS-EVAL-STK-MODE(WS-EVAL-STACK-PTR)
+                    MOVE WS-CHILD-TEMP
+                         TO WS-EVAL-STK-NODE(WS-EVAL-STACK-PTR)
+                    MOVE WS-EVAL-ENV
+                         TO WS-EVAL-STK-ENV(WS-EVAL-STACK-PTR)
+                    MOVE 0 TO WS-EVAL-STK-CHILD(WS-EVAL-STACK-PTR)
+                    MOVE 0 TO WS-EVAL-STK-EXTRA(WS-EVAL-STACK-PTR)
+               END-IF
+          END-IF
+     END-IF.
+
+*> Mode 5: Apply function using per-frame ARG type+val slots
+EVAL-APPLY-DO.
+     MOVE WS-EVAL-STK-NODE(WS-EVAL-STACK-PTR)
+          TO WS-EVAL-NODE
+     MOVE WS-EVAL-STK-ENV(WS-EVAL-STACK-PTR)
+          TO WS-EVAL-ENV
+     *> Check type of function in ARG slot 1
+     IF WS-EVAL-STK-ARG-TP(WS-EVAL-STACK-PTR, 1) = WS-TYPE-FN
+          *> User fn: VL field holds the fn pool node index
+          MOVE FUNCTION NUMVAL(
+               WS-EVAL-STK-ARG-VL(WS-EVAL-STACK-PTR, 1))
+               TO WS-EVAL-CHILD-NODE
+          *> Get fn's captured env
+          MOVE WS-NODE-CHILD(WS-EVAL-CHILD-NODE, 1)
+               TO WS-EVAL-ENV
+          *> Get params list
+          MOVE WS-NODE-CHILD(WS-EVAL-CHILD-NODE, 2)
+               TO WS-ENV-BIND-LIST
+          *> Save body to frame
+          MOVE WS-NODE-CHILD(WS-EVAL-CHILD-NODE, 3)
+               TO WS-EVAL-STK-NODE(WS-EVAL-STACK-PTR)
+          *> Pass frame index so ENV-NEW-BINDS reads the right ARG slots
+          MOVE WS-EVAL-STACK-PTR TO WS-ENV-ARG-NODE
+          PERFORM ENV-NEW-BINDS
+          *> TCO: recycle temporary nodes (they are dead after binding)
+          MOVE WS-EVAL-STK-MARK(WS-EVAL-STACK-PTR)
+               TO WS-NEXT-FREE
+          *> Replace frame with EVAL of body in new env
+          MOVE 1 TO WS-EVAL-STK-MODE(WS-EVAL-STACK-PTR)
+          MOVE WS-NEW-ENV TO WS-EVAL-STK-ENV(WS-EVAL-STACK-PTR)
+          MOVE 0 TO WS-EVAL-STK-CHILD(WS-EVAL-STACK-PTR)
+     ELSE IF WS-EVAL-STK-ARG-TP(WS-EVAL-STACK-PTR, 1) = WS-TYPE-MACRO
+          MOVE FUNCTION NUMVAL(
+               WS-EVAL-STK-ARG-VL(WS-EVAL-STACK-PTR, 1)(1:4))
+               TO WS-EVAL-CHILD-NODE
+          MOVE WS-NODE-CHILD(WS-EVAL-CHILD-NODE, 1)
+               TO WS-EVAL-ENV
+          MOVE WS-NODE-CHILD(WS-EVAL-CHILD-NODE, 2)
+               TO WS-ENV-BIND-LIST
+          MOVE WS-EVAL-STK-ENV(WS-EVAL-STACK-PTR)
+               TO WS-EVAL-STK-EXTRA(WS-EVAL-STACK-PTR)
+          MOVE WS-NODE-CHILD(WS-EVAL-CHILD-NODE, 3)
+               TO WS-EVAL-STK-NODE(WS-EVAL-STACK-PTR)
+          MOVE WS-EVAL-STACK-PTR TO WS-ENV-ARG-NODE
+          PERFORM ENV-NEW-BINDS
+          MOVE WS-EVAL-STK-MARK(WS-EVAL-STACK-PTR)
+               TO WS-NEXT-FREE
+          MOVE 11 TO WS-EVAL-STK-MODE(WS-EVAL-STACK-PTR)
+          MOVE 0 TO WS-EVAL-STK-CHILD(WS-EVAL-STACK-PTR)
+          ADD 1 TO WS-EVAL-STACK-PTR
+          MOVE 1 TO WS-EVAL-STK-MODE(WS-EVAL-STACK-PTR)
+          MOVE WS-EVAL-STK-NODE(WS-EVAL-STACK-PTR - 1)
+               TO WS-EVAL-STK-NODE(WS-EVAL-STACK-PTR)
+          MOVE WS-NEW-ENV TO WS-EVAL-STK-ENV(WS-EVAL-STACK-PTR)
+          MOVE 0 TO WS-EVAL-STK-CHILD(WS-EVAL-STACK-PTR)
+          MOVE 0 TO WS-EVAL-STK-EXTRA(WS-EVAL-STACK-PTR)
+     ELSE
+          IF WS-EVAL-STK-ARG-TP(WS-EVAL-STACK-PTR, 1) = WS-TYPE-NATIVE
+               MOVE FUNCTION NUMVAL(
+                    WS-EVAL-STK-ARG-VL(WS-EVAL-STACK-PTR, 1)(1:4))
+                    TO WS-EVAL-CHILD-NODE
+               MOVE FUNCTION TRIM(
+                    WS-NODE-VALUE(WS-EVAL-CHILD-NODE))
+                    TO WS-EVAL-FN-NAME
+               *> Dispatch step6 functions first
+               IF WS-EVAL-FN-NAME = 'eval'
+               PERFORM EVAL-NATIVE-EVAL
+               ELSE IF WS-EVAL-FN-NAME = 'atom'
+               PERFORM EVAL-NATIVE-ATOM
+               ELSE IF WS-EVAL-FN-NAME = 'atom?'
+               PERFORM EVAL-NATIVE-ATOMQ
+               ELSE IF WS-EVAL-FN-NAME = 'deref'
+               PERFORM EVAL-NATIVE-DEREF
+               ELSE IF WS-EVAL-FN-NAME = 'reset!'
+               PERFORM EVAL-NATIVE-RESET
+               ELSE IF WS-EVAL-FN-NAME = 'swap!'
+               PERFORM EVAL-NATIVE-SWAP
+               ELSE IF WS-EVAL-FN-NAME = 'throw'
+               PERFORM EVAL-NATIVE-THROW
+               ELSE IF WS-EVAL-FN-NAME = 'read-string'
+               PERFORM EVAL-NATIVE-READSTR
+               ELSE IF WS-EVAL-FN-NAME = 'slurp'
+               PERFORM EVAL-NATIVE-SLURP
+               ELSE IF WS-EVAL-FN-NAME = 'readline'
+               PERFORM EVAL-NATIVE-READLINE
+               ELSE IF WS-EVAL-FN-NAME = 'time-ms'
+               PERFORM EVAL-NATIVE-TIME-MS
+               ELSE IF WS-EVAL-FN-NAME = 'string?'
+               PERFORM EVAL-NATIVE-STRINGQ
+               ELSE IF WS-EVAL-FN-NAME = 'number?'
+               PERFORM EVAL-NATIVE-NUMBERQ
+               ELSE IF WS-EVAL-FN-NAME = 'fn?'
+               PERFORM EVAL-NATIVE-FNQ
+               ELSE IF WS-EVAL-FN-NAME = 'seq'
+               PERFORM EVAL-NATIVE-SEQ
+               ELSE IF WS-EVAL-FN-NAME = 'conj'
+               PERFORM EVAL-NATIVE-CONJ
+               ELSE IF WS-EVAL-FN-NAME = 'meta'
+               PERFORM EVAL-NATIVE-META
+               ELSE IF WS-EVAL-FN-NAME = 'with-meta'
+               PERFORM EVAL-NATIVE-WITH-META
+               ELSE IF WS-EVAL-FN-NAME = 'str'
+               PERFORM EVAL-NATIVE-STR
+               ELSE IF WS-EVAL-FN-NAME = 'pr-str'
+               PERFORM EVAL-NATIVE-PRSTR
+               ELSE IF WS-EVAL-FN-NAME = 'prn'
+               PERFORM EVAL-NATIVE-PRN
+               ELSE IF WS-EVAL-FN-NAME = 'println'
+               PERFORM EVAL-NATIVE-PRINTLN
+               ELSE IF WS-EVAL-FN-NAME = 'list'
+               PERFORM EVAL-NATIVE-LIST
+               ELSE IF WS-EVAL-FN-NAME = 'list?'
+               PERFORM EVAL-NATIVE-LISTQ
+               ELSE IF WS-EVAL-FN-NAME = 'nil?'
+               PERFORM EVAL-NATIVE-NILQ
+               ELSE IF WS-EVAL-FN-NAME = 'true?'
+               PERFORM EVAL-NATIVE-TRUEQ
+               ELSE IF WS-EVAL-FN-NAME = 'false?'
+               PERFORM EVAL-NATIVE-FALSEQ
+               ELSE IF WS-EVAL-FN-NAME = 'symbol?'
+               PERFORM EVAL-NATIVE-SYMBOLQ
+               ELSE IF WS-EVAL-FN-NAME = 'keyword?'
+               PERFORM EVAL-NATIVE-KEYWORDQ
+               ELSE IF WS-EVAL-FN-NAME = 'vector'
+               PERFORM EVAL-NATIVE-VECTOR
+               ELSE IF WS-EVAL-FN-NAME = 'vector?'
+               PERFORM EVAL-NATIVE-VECTORQ
+               ELSE IF WS-EVAL-FN-NAME = 'map?'
+                    PERFORM EVAL-NATIVE-MAPQ
+               ELSE IF WS-EVAL-FN-NAME = 'macro?'
+                    PERFORM EVAL-NATIVE-MACROQ
+               ELSE IF WS-EVAL-FN-NAME = 'sequential?'
+                    PERFORM EVAL-NATIVE-SEQUENTIALQ
+               ELSE IF WS-EVAL-FN-NAME = 'vec'
+               PERFORM EVAL-NATIVE-VEC
+               ELSE IF WS-EVAL-FN-NAME = 'cons'
+               PERFORM EVAL-NATIVE-CONS
+               ELSE IF WS-EVAL-FN-NAME = 'concat'
+               PERFORM EVAL-NATIVE-CONCAT
+               ELSE IF WS-EVAL-FN-NAME = 'apply'
+                    PERFORM EVAL-NATIVE-APPLY
+               ELSE IF WS-EVAL-FN-NAME = 'map'
+                    PERFORM EVAL-NATIVE-MAP
+               ELSE IF WS-EVAL-FN-NAME = 'nth'
+                    PERFORM EVAL-NATIVE-NTH
+               ELSE IF WS-EVAL-FN-NAME = 'first'
+                    PERFORM EVAL-NATIVE-FIRST
+               ELSE IF WS-EVAL-FN-NAME = 'rest'
+                    PERFORM EVAL-NATIVE-REST
+               ELSE IF WS-EVAL-FN-NAME = 'hash-map'
+                    PERFORM EVAL-NATIVE-HASHMAP
+               ELSE IF WS-EVAL-FN-NAME = 'assoc'
+                    PERFORM EVAL-NATIVE-ASSOC
+               ELSE IF WS-EVAL-FN-NAME = 'get'
+                    PERFORM EVAL-NATIVE-GET
+               ELSE IF WS-EVAL-FN-NAME = 'contains?'
+                    PERFORM EVAL-NATIVE-CONTAINSQ
+               ELSE IF WS-EVAL-FN-NAME = 'keys'
+                    PERFORM EVAL-NATIVE-KEYS
+               ELSE IF WS-EVAL-FN-NAME = 'vals'
+                    PERFORM EVAL-NATIVE-VALS
+               ELSE IF WS-EVAL-FN-NAME = 'symbol'
+                    PERFORM EVAL-NATIVE-SYMBOL
+               ELSE IF WS-EVAL-FN-NAME = 'keyword'
+                    PERFORM EVAL-NATIVE-KEYWORD
+               ELSE IF WS-EVAL-FN-NAME = 'empty?'
+               PERFORM EVAL-NATIVE-EMPTYQ
+               ELSE IF WS-EVAL-FN-NAME = 'count'
+               PERFORM EVAL-NATIVE-COUNT
+               ELSE IF WS-EVAL-FN-NAME = '='
+               PERFORM EVAL-NATIVE-EQUAL
+               ELSE
+                    *> Arithmetic/comparison: read numeric args
+                    MOVE FUNCTION NUMVAL(FUNCTION TRIM(
+                         WS-EVAL-STK-ARG-VL(WS-EVAL-STACK-PTR, 2)))
+                         TO WS-EVAL-ARG1
+                    MOVE FUNCTION NUMVAL(FUNCTION TRIM(
+                         WS-EVAL-STK-ARG-VL(WS-EVAL-STACK-PTR, 3)))
+                         TO WS-EVAL-ARG2
+                    *> Write result to scratch node -- no pool growth per iteration
+                    MOVE WS-SCRATCH TO WS-EVAL-RESULT
+                    EVALUATE WS-EVAL-FN-NAME
+                         WHEN '+'
+                              COMPUTE WS-EVAL-CALC-RESULT =
+                                   WS-EVAL-ARG1 + WS-EVAL-ARG2
+                              MOVE WS-EVAL-CALC-RESULT TO WS-EVAL-DISPLAY
+                              MOVE WS-TYPE-INT
+                                   TO WS-NODE-TYPE(WS-SCRATCH)
+                              MOVE FUNCTION TRIM(WS-EVAL-DISPLAY)
+                                   TO WS-NODE-VALUE(WS-SCRATCH)
+                         WHEN '-'
+                              COMPUTE WS-EVAL-CALC-RESULT =
+                                   WS-EVAL-ARG1 - WS-EVAL-ARG2
+                              MOVE WS-EVAL-CALC-RESULT TO WS-EVAL-DISPLAY
+                              MOVE WS-TYPE-INT
+                                   TO WS-NODE-TYPE(WS-SCRATCH)
+                              MOVE FUNCTION TRIM(WS-EVAL-DISPLAY)
+                                   TO WS-NODE-VALUE(WS-SCRATCH)
+                         WHEN '*'
+                              COMPUTE WS-EVAL-CALC-RESULT =
+                                   WS-EVAL-ARG1 * WS-EVAL-ARG2
+                              MOVE WS-EVAL-CALC-RESULT TO WS-EVAL-DISPLAY
+                              MOVE WS-TYPE-INT
+                                   TO WS-NODE-TYPE(WS-SCRATCH)
+                              MOVE FUNCTION TRIM(WS-EVAL-DISPLAY)
+                                   TO WS-NODE-VALUE(WS-SCRATCH)
+                         WHEN '/'
+                              COMPUTE WS-EVAL-CALC-RESULT =
+                                   WS-EVAL-ARG1 / WS-EVAL-ARG2
+                              MOVE WS-EVAL-CALC-RESULT TO WS-EVAL-DISPLAY
+                              MOVE WS-TYPE-INT
+                                   TO WS-NODE-TYPE(WS-SCRATCH)
+                              MOVE FUNCTION TRIM(WS-EVAL-DISPLAY)
+                                   TO WS-NODE-VALUE(WS-SCRATCH)
+                         WHEN '='
+                              IF WS-EVAL-ARG1 = WS-EVAL-ARG2
+                                   MOVE WS-TYPE-TRUE
+                                        TO WS-NODE-TYPE(WS-SCRATCH)
+                                   MOVE 'true'
+                                        TO WS-NODE-VALUE(WS-SCRATCH)
+                              ELSE
+                                   MOVE WS-TYPE-FALSE
+                                        TO WS-NODE-TYPE(WS-SCRATCH)
+                                   MOVE 'false'
+                                        TO WS-NODE-VALUE(WS-SCRATCH)
+                              END-IF
+                         WHEN '<'
+                              IF WS-EVAL-ARG1 < WS-EVAL-ARG2
+                                   MOVE WS-TYPE-TRUE
+                                        TO WS-NODE-TYPE(WS-SCRATCH)
+                                   MOVE 'true'
+                                        TO WS-NODE-VALUE(WS-SCRATCH)
+                              ELSE
+                                   MOVE WS-TYPE-FALSE
+                                        TO WS-NODE-TYPE(WS-SCRATCH)
+                                   MOVE 'false'
+                                        TO WS-NODE-VALUE(WS-SCRATCH)
+                              END-IF
+                         WHEN '<='
+                              IF WS-EVAL-ARG1 <= WS-EVAL-ARG2
+                                   MOVE WS-TYPE-TRUE
+                                        TO WS-NODE-TYPE(WS-SCRATCH)
+                                   MOVE 'true'
+                                        TO WS-NODE-VALUE(WS-SCRATCH)
+                              ELSE
+                                   MOVE WS-TYPE-FALSE
+                                        TO WS-NODE-TYPE(WS-SCRATCH)
+                                   MOVE 'false'
+                                        TO WS-NODE-VALUE(WS-SCRATCH)
+                              END-IF
+                         WHEN '>'
+                              IF WS-EVAL-ARG1 > WS-EVAL-ARG2
+                                   MOVE WS-TYPE-TRUE
+                                        TO WS-NODE-TYPE(WS-SCRATCH)
+                                   MOVE 'true'
+                                        TO WS-NODE-VALUE(WS-SCRATCH)
+                              ELSE
+                                   MOVE WS-TYPE-FALSE
+                                        TO WS-NODE-TYPE(WS-SCRATCH)
+                                   MOVE 'false'
+                                        TO WS-NODE-VALUE(WS-SCRATCH)
+                              END-IF
+                         WHEN '>='
+                              IF WS-EVAL-ARG1 >= WS-EVAL-ARG2
+                                   MOVE WS-TYPE-TRUE
+                                        TO WS-NODE-TYPE(WS-SCRATCH)
+                                   MOVE 'true'
+                                        TO WS-NODE-VALUE(WS-SCRATCH)
+                              ELSE
+                                   MOVE WS-TYPE-FALSE
+                                        TO WS-NODE-TYPE(WS-SCRATCH)
+                                   MOVE 'false'
+                                        TO WS-NODE-VALUE(WS-SCRATCH)
+                              END-IF
+                    END-EVALUATE
+                    SUBTRACT 1 FROM WS-EVAL-STACK-PTR
+               END-IF
+          ELSE
+               MOVE 'cannot apply' TO WS-STR-RESULT
+               PERFORM EVAL-MAKE-ERROR
+               SUBTRACT 1 FROM WS-EVAL-STACK-PTR
+          END-IF
+     END-IF.
+
+EVAL-MACRO-EXPAND.
+     IF WS-NODE-TYPE(WS-EVAL-RESULT) = WS-TYPE-ERROR
+          OR WS-NODE-TYPE(WS-EVAL-RESULT) = WS-TYPE-THROWN
+          SUBTRACT 1 FROM WS-EVAL-STACK-PTR
+     ELSE
+          PERFORM EVAL-RESULT-TO-NODE
+          MOVE 1 TO WS-EVAL-STK-MODE(WS-EVAL-STACK-PTR)
+          MOVE WS-CHILD-TEMP TO WS-EVAL-STK-NODE(WS-EVAL-STACK-PTR)
+          MOVE WS-EVAL-STK-EXTRA(WS-EVAL-STACK-PTR)
+               TO WS-EVAL-STK-ENV(WS-EVAL-STACK-PTR)
+          MOVE 0 TO WS-EVAL-STK-CHILD(WS-EVAL-STACK-PTR)
+          MOVE 0 TO WS-EVAL-STK-EXTRA(WS-EVAL-STACK-PTR)
+     END-IF.
+
+*> ============================================================
+*> Step 6 native function paragraphs
+*> ============================================================
+
+*> eval: evaluate arg using global env
+EVAL-NATIVE-EVAL.
+     *> arg is in ARG slot 2
+     *> If arg is a ref type, node index is in ARG-VL
+     *> Replace current frame with mode=1, evaluating the arg
+     IF WS-EVAL-STK-ARG-TP(WS-EVAL-STACK-PTR, 2)
+          = WS-TYPE-FN
+          OR WS-EVAL-STK-ARG-TP(WS-EVAL-STACK-PTR, 2)
+          = WS-TYPE-MACRO
+          OR WS-EVAL-STK-ARG-TP(WS-EVAL-STACK-PTR, 2)
+          = WS-TYPE-NATIVE
+          OR WS-EVAL-STK-ARG-TP(WS-EVAL-STACK-PTR, 2)
+          = WS-TYPE-LIST
+          OR WS-EVAL-STK-ARG-TP(WS-EVAL-STACK-PTR, 2)
+          = WS-TYPE-VECTOR
+          OR WS-EVAL-STK-ARG-TP(WS-EVAL-STACK-PTR, 2)
+          = WS-TYPE-MAP
+          OR WS-EVAL-STK-ARG-TP(WS-EVAL-STACK-PTR, 2)
+          = WS-TYPE-ATOM
+          MOVE FUNCTION NUMVAL(
+               WS-EVAL-STK-ARG-VL(WS-EVAL-STACK-PTR, 2)
+               (1:4))
+               TO WS-EVAL-NODE
+     ELSE
+          *> Scalar: reconstruct on scratch
+          MOVE WS-EVAL-STK-ARG-TP(WS-EVAL-STACK-PTR, 2)
+               TO WS-NODE-TYPE(WS-SCRATCH)
+          MOVE WS-EVAL-STK-ARG-VL(WS-EVAL-STACK-PTR, 2)
+               TO WS-NODE-VALUE(WS-SCRATCH)
+          MOVE WS-SCRATCH TO WS-EVAL-NODE
+     END-IF
+     MOVE 1 TO WS-EVAL-STK-MODE(WS-EVAL-STACK-PTR)
+     MOVE WS-EVAL-NODE
+          TO WS-EVAL-STK-NODE(WS-EVAL-STACK-PTR)
+     MOVE WS-CURRENT-ENV
+          TO WS-EVAL-STK-ENV(WS-EVAL-STACK-PTR)
+     MOVE 0 TO WS-EVAL-STK-CHILD(WS-EVAL-STACK-PTR)
+     MOVE 0 TO WS-EVAL-STK-EXTRA(WS-EVAL-STACK-PTR).
+
+*> atom: create new atom holding arg
+EVAL-NATIVE-ATOM.
+     *> Allocate atom pool slot
+     MOVE WS-ATOM-NEXT-FREE TO WS-CHILD-TEMP
+     ADD 1 TO WS-ATOM-NEXT-FREE
+     IF WS-ATOM-NEXT-FREE > 64
+          MOVE 1 TO WS-ATOM-NEXT-FREE
+     END-IF
+     *> Store arg type+val in atom pool
+     MOVE WS-EVAL-STK-ARG-TP(WS-EVAL-STACK-PTR, 2)
+          TO WS-ATOM-TYPE(WS-CHILD-TEMP)
+     MOVE WS-EVAL-STK-ARG-VL(WS-EVAL-STACK-PTR, 2)
+          TO WS-ATOM-VAL(WS-CHILD-TEMP)
+     *> Create atom node in node pool
+     MOVE WS-NEXT-FREE TO WS-EVAL-RESULT
+     ADD 1 TO WS-NEXT-FREE
+     MOVE WS-TYPE-ATOM TO WS-NODE-TYPE(WS-EVAL-RESULT)
+     MOVE SPACES TO WS-NODE-VALUE(WS-EVAL-RESULT)
+     MOVE WS-CHILD-TEMP TO WS-NODE-VALUE(WS-EVAL-RESULT)(1:4)
+     MOVE 0 TO WS-NODE-CHILD-COUNT(WS-EVAL-RESULT)
+     SUBTRACT 1 FROM WS-EVAL-STACK-PTR.
+
+*> atom?: check if arg is atom type
+EVAL-NATIVE-ATOMQ.
+     MOVE WS-SCRATCH TO WS-EVAL-RESULT
+     IF WS-EVAL-STK-ARG-TP(WS-EVAL-STACK-PTR, 2)
+          = WS-TYPE-ATOM
+          MOVE WS-TYPE-TRUE TO WS-NODE-TYPE(WS-SCRATCH)
+          MOVE 'true' TO WS-NODE-VALUE(WS-SCRATCH)
+     ELSE
+          MOVE WS-TYPE-FALSE TO WS-NODE-TYPE(WS-SCRATCH)
+          MOVE 'false' TO WS-NODE-VALUE(WS-SCRATCH)
+     END-IF
+     SUBTRACT 1 FROM WS-EVAL-STACK-PTR.
+
+*> deref: get atom's current value
+EVAL-NATIVE-DEREF.
+     *> ARG-VL(2) holds atom node index (4 chars)
+     MOVE FUNCTION NUMVAL(
+          WS-EVAL-STK-ARG-VL(WS-EVAL-STACK-PTR, 2)(1:4))
+          TO WS-CHILD-TEMP
+     *> WS-CHILD-TEMP = atom node; its VALUE holds pool index
+     MOVE FUNCTION NUMVAL(
+          WS-NODE-VALUE(WS-CHILD-TEMP)(1:4))
+          TO WS-ENV-IDX
+     *> Copy atom pool value to scratch
+     MOVE WS-ATOM-TYPE(WS-ENV-IDX)
+          TO WS-NODE-TYPE(WS-SCRATCH)
+     MOVE WS-ATOM-VAL(WS-ENV-IDX)
+          TO WS-NODE-VALUE(WS-SCRATCH)
+     *> If deref'd value is a ref type, return the node directly
+     IF WS-ATOM-TYPE(WS-ENV-IDX) = WS-TYPE-FN
+          OR WS-ATOM-TYPE(WS-ENV-IDX) = WS-TYPE-MACRO
+          OR WS-ATOM-TYPE(WS-ENV-IDX) = WS-TYPE-NATIVE
+          OR WS-ATOM-TYPE(WS-ENV-IDX) = WS-TYPE-LIST
+          OR WS-ATOM-TYPE(WS-ENV-IDX) = WS-TYPE-VECTOR
+          OR WS-ATOM-TYPE(WS-ENV-IDX) = WS-TYPE-MAP
+          OR WS-ATOM-TYPE(WS-ENV-IDX) = WS-TYPE-ATOM
+          MOVE FUNCTION NUMVAL(
+               WS-ATOM-VAL(WS-ENV-IDX)(1:4))
+               TO WS-EVAL-RESULT
+     ELSE
+          MOVE WS-SCRATCH TO WS-EVAL-RESULT
+     END-IF
+     SUBTRACT 1 FROM WS-EVAL-STACK-PTR.
+
+*> reset!: set atom's value (atom = arg1, new-val = arg2)
+EVAL-NATIVE-RESET.
+     *> Decode atom node index from ARG-VL(2)
+     MOVE FUNCTION NUMVAL(
+          WS-EVAL-STK-ARG-VL(WS-EVAL-STACK-PTR, 2)(1:4))
+          TO WS-CHILD-TEMP
+     *> Decode atom pool index from atom node's VALUE
+     MOVE FUNCTION NUMVAL(
+          WS-NODE-VALUE(WS-CHILD-TEMP)(1:4))
+          TO WS-ENV-IDX
+     *> Store new value in atom pool
+     MOVE WS-EVAL-STK-ARG-TP(WS-EVAL-STACK-PTR, 3)
+          TO WS-ATOM-TYPE(WS-ENV-IDX)
+     MOVE WS-EVAL-STK-ARG-VL(WS-EVAL-STACK-PTR, 3)
+          TO WS-ATOM-VAL(WS-ENV-IDX)
+     *> Return the new value
+     MOVE WS-EVAL-STK-ARG-TP(WS-EVAL-STACK-PTR, 3)
+          TO WS-NODE-TYPE(WS-SCRATCH)
+     MOVE WS-EVAL-STK-ARG-VL(WS-EVAL-STACK-PTR, 3)
+          TO WS-NODE-VALUE(WS-SCRATCH)
+     MOVE WS-SCRATCH TO WS-EVAL-RESULT
+     SUBTRACT 1 FROM WS-EVAL-STACK-PTR.
+
+*> swap!: apply f to (deref a) and args, replace with (reset! a (f (deref a) args...))
+EVAL-NATIVE-SWAP.
+     MOVE FUNCTION NUMVAL(
+          WS-EVAL-STK-ARG-VL(WS-EVAL-STACK-PTR, 2)(1:4))
+          TO WS-MAP-WORK-NODE
+     MOVE WS-MAP-WORK-NODE TO WS-EVAL-STK-EXTRA(WS-EVAL-STACK-PTR)
+     MOVE WS-NODE-CHILD-COUNT(WS-EVAL-NODE) TO WS-EVAL-CHILD-COUNT
+     MOVE 14 TO WS-EVAL-STK-MODE(WS-EVAL-STACK-PTR)
+     MOVE WS-EVAL-STACK-PTR TO WS-CALL-BASE-FRAME
+     ADD 1 TO WS-EVAL-STACK-PTR
+     MOVE WS-NEXT-FREE TO WS-CALL-DUMMY-NODE
+     ADD 1 TO WS-NEXT-FREE
+     MOVE WS-TYPE-LIST TO WS-NODE-TYPE(WS-CALL-DUMMY-NODE)
+     MOVE SPACES TO WS-NODE-VALUE(WS-CALL-DUMMY-NODE)
+     COMPUTE WS-NODE-CHILD-COUNT(WS-CALL-DUMMY-NODE) =
+          WS-EVAL-CHILD-COUNT - 1
+     MOVE 0 TO WS-NODE-META(WS-CALL-DUMMY-NODE)
+     MOVE 5 TO WS-EVAL-STK-MODE(WS-EVAL-STACK-PTR)
+     MOVE WS-CALL-DUMMY-NODE TO WS-EVAL-STK-NODE(WS-EVAL-STACK-PTR)
+     MOVE WS-EVAL-STK-ENV(WS-CALL-BASE-FRAME)
+          TO WS-EVAL-STK-ENV(WS-EVAL-STACK-PTR)
+     MOVE WS-NODE-CHILD-COUNT(WS-CALL-DUMMY-NODE)
+          TO WS-EVAL-STK-CHILD(WS-EVAL-STACK-PTR)
+     MOVE 0 TO WS-EVAL-STK-EXTRA(WS-EVAL-STACK-PTR)
+     MOVE WS-CALL-DUMMY-NODE TO WS-EVAL-STK-MARK(WS-EVAL-STACK-PTR)
+     MOVE WS-EVAL-STK-ARG-TP(WS-CALL-BASE-FRAME, 3)
+          TO WS-EVAL-STK-ARG-TP(WS-EVAL-STACK-PTR, 1)
+     MOVE WS-EVAL-STK-ARG-VL(WS-CALL-BASE-FRAME, 3)
+          TO WS-EVAL-STK-ARG-VL(WS-EVAL-STACK-PTR, 1)
+     MOVE FUNCTION NUMVAL(
+          WS-NODE-VALUE(WS-MAP-WORK-NODE)(1:4)) TO WS-ENV-IDX
+     MOVE WS-ATOM-TYPE(WS-ENV-IDX)
+          TO WS-EVAL-STK-ARG-TP(WS-EVAL-STACK-PTR, 2)
+     MOVE WS-ATOM-VAL(WS-ENV-IDX)
+          TO WS-EVAL-STK-ARG-VL(WS-EVAL-STACK-PTR, 2)
+     MOVE 4 TO WS-CALL-SRC-SLOT
+     MOVE 3 TO WS-STR-IDX
+     PERFORM UNTIL WS-CALL-SRC-SLOT > WS-EVAL-CHILD-COUNT
+          MOVE WS-EVAL-STK-ARG-TP(
+               WS-CALL-BASE-FRAME, WS-CALL-SRC-SLOT)
+               TO WS-EVAL-STK-ARG-TP(WS-EVAL-STACK-PTR, WS-STR-IDX)
+          MOVE WS-EVAL-STK-ARG-VL(
+               WS-CALL-BASE-FRAME, WS-CALL-SRC-SLOT)
+               TO WS-EVAL-STK-ARG-VL(WS-EVAL-STACK-PTR, WS-STR-IDX)
+          ADD 1 TO WS-CALL-SRC-SLOT
+          ADD 1 TO WS-STR-IDX
+     END-PERFORM.
+
+EVAL-SWAP-FINISH.
+     IF WS-NODE-TYPE(WS-EVAL-RESULT) = WS-TYPE-ERROR
+          OR WS-NODE-TYPE(WS-EVAL-RESULT) = WS-TYPE-THROWN
+          SUBTRACT 1 FROM WS-EVAL-STACK-PTR
+     ELSE
+          MOVE WS-EVAL-STK-EXTRA(WS-EVAL-STACK-PTR)
+               TO WS-MAP-WORK-NODE
+          MOVE FUNCTION NUMVAL(
+               WS-NODE-VALUE(WS-MAP-WORK-NODE)(1:4)) TO WS-ENV-IDX
+          MOVE WS-NODE-TYPE(WS-EVAL-RESULT) TO WS-ATOM-TYPE(WS-ENV-IDX)
+          MOVE SPACES TO WS-ATOM-VAL(WS-ENV-IDX)
+          IF WS-NODE-TYPE(WS-EVAL-RESULT) = WS-TYPE-FN
+               OR WS-NODE-TYPE(WS-EVAL-RESULT) = WS-TYPE-MACRO
+               OR WS-NODE-TYPE(WS-EVAL-RESULT) = WS-TYPE-NATIVE
+               OR WS-NODE-TYPE(WS-EVAL-RESULT) = WS-TYPE-LIST
+               OR WS-NODE-TYPE(WS-EVAL-RESULT) = WS-TYPE-VECTOR
+               OR WS-NODE-TYPE(WS-EVAL-RESULT) = WS-TYPE-MAP
+               OR WS-NODE-TYPE(WS-EVAL-RESULT) = WS-TYPE-ATOM
+               MOVE WS-EVAL-RESULT TO WS-ATOM-VAL(WS-ENV-IDX)(1:4)
+          ELSE
+               MOVE WS-NODE-VALUE(WS-EVAL-RESULT)
+                    TO WS-ATOM-VAL(WS-ENV-IDX)
+          END-IF
+          SUBTRACT 1 FROM WS-EVAL-STACK-PTR
+     END-IF.
+
+EVAL-NATIVE-THROW.
+     MOVE 2 TO WS-STR-IDX
+     PERFORM EVAL-ARG-SLOT-TO-NODE
+     MOVE WS-CHILD-TEMP TO WS-EVAL-RESULT
+     PERFORM EVAL-RESULT-TO-NODE
+     MOVE WS-NEXT-FREE TO WS-EVAL-RESULT
+     ADD 1 TO WS-NEXT-FREE
+     MOVE WS-TYPE-THROWN TO WS-NODE-TYPE(WS-EVAL-RESULT)
+     MOVE SPACES TO WS-NODE-VALUE(WS-EVAL-RESULT)
+     MOVE 1 TO WS-NODE-CHILD-COUNT(WS-EVAL-RESULT)
+     MOVE 0 TO WS-NODE-META(WS-EVAL-RESULT)
+     MOVE WS-CHILD-TEMP TO WS-NODE-CHILD(WS-EVAL-RESULT, 1)
+     SUBTRACT 1 FROM WS-EVAL-STACK-PTR.
+
+*> read-string: parse string arg into AST
+EVAL-NATIVE-READSTR.
+     MOVE SPACES TO WS-INPUT
+     MOVE FUNCTION TRIM(
+          WS-EVAL-STK-ARG-VL(WS-EVAL-STACK-PTR, 2))
+          TO WS-INPUT
+     PERFORM TOKENIZE
+     PERFORM READ-FORM
+     *> WS-AST-ROOT now holds the parsed node
+     IF WS-AST-ROOT > 0
+          MOVE WS-AST-ROOT TO WS-EVAL-RESULT
+     ELSE
+          MOVE 'unbalanced input: EOF' TO WS-STR-RESULT
+          PERFORM EVAL-MAKE-ERROR
+     END-IF
+     SUBTRACT 1 FROM WS-EVAL-STACK-PTR.
+
+*> slurp: read file contents (implemented in step6_file.cob)
+EVAL-NATIVE-SLURP.
+     MOVE FUNCTION TRIM(
+          WS-EVAL-STK-ARG-VL(WS-EVAL-STACK-PTR, 2))
+          TO WS-STR-RESULT
+     PERFORM SLURP-FILE
+     *> WS-STR-RESULT now holds file contents
+     *> Create a symbol node with the file content
+     MOVE WS-NEXT-FREE TO WS-EVAL-RESULT
+     ADD 1 TO WS-NEXT-FREE
+     MOVE WS-TYPE-STRING TO WS-NODE-TYPE(WS-EVAL-RESULT)
+     MOVE SPACES TO WS-NODE-VALUE(WS-EVAL-RESULT)
+     MOVE WS-STR-RESULT
+          TO WS-NODE-VALUE(WS-EVAL-RESULT)
+     MOVE 0 TO WS-NODE-CHILD-COUNT(WS-EVAL-RESULT)
+     SUBTRACT 1 FROM WS-EVAL-STACK-PTR.
+
+EVAL-NATIVE-READLINE.
+     MOVE 2 TO WS-STR-IDX
+     PERFORM EVAL-ARG-SLOT-TO-NODE
+     MOVE WS-CHILD-TEMP TO WS-AST-ROOT
+     MOVE 'N' TO WS-PRINT-READABLY
+     PERFORM PR-STR
+     DISPLAY FUNCTION TRIM(WS-OUTPUT) WITH NO ADVANCING
+     DISPLAY ' ' WITH NO ADVANCING
+     ACCEPT WS-INPUT
+          ON EXCEPTION
+               MOVE WS-SCRATCH TO WS-EVAL-RESULT
+               MOVE WS-TYPE-NIL TO WS-NODE-TYPE(WS-SCRATCH)
+               MOVE 'nil' TO WS-NODE-VALUE(WS-SCRATCH)
+          NOT ON EXCEPTION
+               MOVE WS-SCRATCH TO WS-EVAL-RESULT
+               MOVE WS-TYPE-STRING TO WS-NODE-TYPE(WS-SCRATCH)
+               MOVE WS-INPUT TO WS-NODE-VALUE(WS-SCRATCH)
+     END-ACCEPT
+     SUBTRACT 1 FROM WS-EVAL-STACK-PTR.
+
+EVAL-NATIVE-TIME-MS.
+     MOVE FUNCTION CURRENT-DATE TO WS-CURRENT-DATE
+     COMPUTE WS-EVAL-CALC-RESULT =
+          (FUNCTION NUMVAL(WS-CURRENT-DATE(9:2)) * 3600000)
+          + (FUNCTION NUMVAL(WS-CURRENT-DATE(11:2)) * 60000)
+          + (FUNCTION NUMVAL(WS-CURRENT-DATE(13:2)) * 1000)
+          + (FUNCTION NUMVAL(WS-CURRENT-DATE(15:2)) * 10)
+     IF WS-EVAL-CALC-RESULT <= WS-LAST-TIME-MS
+          COMPUTE WS-EVAL-CALC-RESULT = WS-LAST-TIME-MS + 1
+     END-IF
+     MOVE WS-EVAL-CALC-RESULT TO WS-LAST-TIME-MS
+     MOVE WS-EVAL-CALC-RESULT TO WS-EVAL-DISPLAY
+     MOVE WS-SCRATCH TO WS-EVAL-RESULT
+     MOVE WS-TYPE-INT TO WS-NODE-TYPE(WS-SCRATCH)
+     MOVE FUNCTION TRIM(WS-EVAL-DISPLAY)
+          TO WS-NODE-VALUE(WS-SCRATCH)
+     SUBTRACT 1 FROM WS-EVAL-STACK-PTR.
+
+EVAL-NATIVE-STRINGQ.
+     MOVE WS-SCRATCH TO WS-EVAL-RESULT
+     IF WS-EVAL-STK-ARG-TP(WS-EVAL-STACK-PTR, 2) = WS-TYPE-STRING
+          MOVE WS-TYPE-TRUE TO WS-NODE-TYPE(WS-SCRATCH)
+          MOVE 'true' TO WS-NODE-VALUE(WS-SCRATCH)
+     ELSE
+          MOVE WS-TYPE-FALSE TO WS-NODE-TYPE(WS-SCRATCH)
+          MOVE 'false' TO WS-NODE-VALUE(WS-SCRATCH)
+     END-IF
+     SUBTRACT 1 FROM WS-EVAL-STACK-PTR.
+
+EVAL-NATIVE-NUMBERQ.
+     MOVE WS-SCRATCH TO WS-EVAL-RESULT
+     IF WS-EVAL-STK-ARG-TP(WS-EVAL-STACK-PTR, 2) = WS-TYPE-INT
+          MOVE WS-TYPE-TRUE TO WS-NODE-TYPE(WS-SCRATCH)
+          MOVE 'true' TO WS-NODE-VALUE(WS-SCRATCH)
+     ELSE
+          MOVE WS-TYPE-FALSE TO WS-NODE-TYPE(WS-SCRATCH)
+          MOVE 'false' TO WS-NODE-VALUE(WS-SCRATCH)
+     END-IF
+     SUBTRACT 1 FROM WS-EVAL-STACK-PTR.
+
+EVAL-NATIVE-FNQ.
+     MOVE WS-SCRATCH TO WS-EVAL-RESULT
+     IF WS-EVAL-STK-ARG-TP(WS-EVAL-STACK-PTR, 2) = WS-TYPE-FN
+          OR WS-EVAL-STK-ARG-TP(WS-EVAL-STACK-PTR, 2) = WS-TYPE-NATIVE
+          MOVE WS-TYPE-TRUE TO WS-NODE-TYPE(WS-SCRATCH)
+          MOVE 'true' TO WS-NODE-VALUE(WS-SCRATCH)
+     ELSE
+          MOVE WS-TYPE-FALSE TO WS-NODE-TYPE(WS-SCRATCH)
+          MOVE 'false' TO WS-NODE-VALUE(WS-SCRATCH)
+     END-IF
+     SUBTRACT 1 FROM WS-EVAL-STACK-PTR.
+
+EVAL-NATIVE-SEQ.
+     IF WS-EVAL-STK-ARG-TP(WS-EVAL-STACK-PTR, 2) = WS-TYPE-NIL
+          MOVE WS-SCRATCH TO WS-EVAL-RESULT
+          MOVE WS-TYPE-NIL TO WS-NODE-TYPE(WS-SCRATCH)
+          MOVE 'nil' TO WS-NODE-VALUE(WS-SCRATCH)
+     ELSE IF WS-EVAL-STK-ARG-TP(WS-EVAL-STACK-PTR, 2) = WS-TYPE-LIST
+          MOVE FUNCTION NUMVAL(
+               WS-EVAL-STK-ARG-VL(WS-EVAL-STACK-PTR, 2)(1:4))
+               TO WS-EVAL-RESULT
+          IF WS-NODE-CHILD-COUNT(WS-EVAL-RESULT) = 0
+               MOVE WS-SCRATCH TO WS-EVAL-RESULT
+               MOVE WS-TYPE-NIL TO WS-NODE-TYPE(WS-SCRATCH)
+               MOVE 'nil' TO WS-NODE-VALUE(WS-SCRATCH)
+          END-IF
+     ELSE IF WS-EVAL-STK-ARG-TP(WS-EVAL-STACK-PTR, 2) = WS-TYPE-VECTOR
+          MOVE FUNCTION NUMVAL(
+               WS-EVAL-STK-ARG-VL(WS-EVAL-STACK-PTR, 2)(1:4))
+               TO WS-MAP-WORK-NODE
+          IF WS-NODE-CHILD-COUNT(WS-MAP-WORK-NODE) = 0
+               MOVE WS-SCRATCH TO WS-EVAL-RESULT
+               MOVE WS-TYPE-NIL TO WS-NODE-TYPE(WS-SCRATCH)
+               MOVE 'nil' TO WS-NODE-VALUE(WS-SCRATCH)
+          ELSE
+               MOVE WS-NEXT-FREE TO WS-EVAL-RESULT
+               ADD 1 TO WS-NEXT-FREE
+               MOVE WS-TYPE-LIST TO WS-NODE-TYPE(WS-EVAL-RESULT)
+               MOVE SPACES TO WS-NODE-VALUE(WS-EVAL-RESULT)
+               MOVE WS-NODE-CHILD-COUNT(WS-MAP-WORK-NODE)
+                    TO WS-NODE-CHILD-COUNT(WS-EVAL-RESULT)
+               PERFORM VARYING WS-ENV-IDX FROM 1 BY 1
+                    UNTIL WS-ENV-IDX >
+                         WS-NODE-CHILD-COUNT(WS-MAP-WORK-NODE)
+                    MOVE WS-NODE-CHILD(WS-MAP-WORK-NODE, WS-ENV-IDX)
+                         TO WS-NODE-CHILD(WS-EVAL-RESULT, WS-ENV-IDX)
+               END-PERFORM
+          END-IF
+     ELSE IF WS-EVAL-STK-ARG-TP(WS-EVAL-STACK-PTR, 2) = WS-TYPE-STRING
+          MOVE FUNCTION TRIM(
+               WS-EVAL-STK-ARG-VL(WS-EVAL-STACK-PTR, 2)) TO WS-STR-TEMP
+          MOVE FUNCTION LENGTH(FUNCTION TRIM(WS-STR-TEMP))
+               TO WS-STR-TEMP-LEN
+          IF WS-STR-TEMP-LEN = 0
+               MOVE WS-SCRATCH TO WS-EVAL-RESULT
+               MOVE WS-TYPE-NIL TO WS-NODE-TYPE(WS-SCRATCH)
+               MOVE 'nil' TO WS-NODE-VALUE(WS-SCRATCH)
+          ELSE
+               MOVE WS-NEXT-FREE TO WS-EVAL-RESULT
+               ADD 1 TO WS-NEXT-FREE
+               MOVE WS-TYPE-LIST TO WS-NODE-TYPE(WS-EVAL-RESULT)
+               MOVE SPACES TO WS-NODE-VALUE(WS-EVAL-RESULT)
+               MOVE WS-STR-TEMP-LEN
+                    TO WS-NODE-CHILD-COUNT(WS-EVAL-RESULT)
+               PERFORM VARYING WS-ENV-IDX FROM 1 BY 1
+                    UNTIL WS-ENV-IDX > WS-STR-TEMP-LEN
+                    MOVE WS-NEXT-FREE TO WS-CHILD-TEMP
+                    ADD 1 TO WS-NEXT-FREE
+                    MOVE WS-TYPE-STRING TO WS-NODE-TYPE(WS-CHILD-TEMP)
+                    MOVE SPACES TO WS-NODE-VALUE(WS-CHILD-TEMP)
+                    MOVE WS-STR-TEMP(WS-ENV-IDX:1)
+                         TO WS-NODE-VALUE(WS-CHILD-TEMP)(1:1)
+                    MOVE 0 TO WS-NODE-CHILD-COUNT(WS-CHILD-TEMP)
+                    MOVE WS-CHILD-TEMP
+                         TO WS-NODE-CHILD(WS-EVAL-RESULT, WS-ENV-IDX)
+               END-PERFORM
+          END-IF
+     ELSE
+          MOVE WS-SCRATCH TO WS-EVAL-RESULT
+          MOVE WS-TYPE-NIL TO WS-NODE-TYPE(WS-SCRATCH)
+          MOVE 'nil' TO WS-NODE-VALUE(WS-SCRATCH)
+     END-IF
+     END-IF
+     END-IF
+     END-IF
+     SUBTRACT 1 FROM WS-EVAL-STACK-PTR.
+
+EVAL-NATIVE-CONJ.
+     IF WS-EVAL-STK-ARG-TP(WS-EVAL-STACK-PTR, 2) = WS-TYPE-LIST
+          OR WS-EVAL-STK-ARG-TP(WS-EVAL-STACK-PTR, 2) = WS-TYPE-VECTOR
+          MOVE FUNCTION NUMVAL(
+               WS-EVAL-STK-ARG-VL(WS-EVAL-STACK-PTR, 2)(1:4))
+               TO WS-MAP-WORK-NODE
+          MOVE WS-NEXT-FREE TO WS-EVAL-RESULT
+          ADD 1 TO WS-NEXT-FREE
+          MOVE WS-EVAL-STK-ARG-TP(WS-EVAL-STACK-PTR, 2)
+               TO WS-NODE-TYPE(WS-EVAL-RESULT)
+          MOVE SPACES TO WS-NODE-VALUE(WS-EVAL-RESULT)
+          MOVE 0 TO WS-NODE-CHILD-COUNT(WS-EVAL-RESULT)
+          IF WS-NODE-TYPE(WS-EVAL-RESULT) = WS-TYPE-LIST
+               PERFORM VARYING WS-STR-IDX FROM
+                    WS-NODE-CHILD-COUNT(WS-EVAL-NODE) BY -1
+                    UNTIL WS-STR-IDX < 3
+                    PERFORM EVAL-ARG-SLOT-TO-NODE
+                    ADD 1 TO WS-NODE-CHILD-COUNT(WS-EVAL-RESULT)
+                    MOVE WS-CHILD-TEMP TO WS-NODE-CHILD(
+                         WS-EVAL-RESULT,
+                         WS-NODE-CHILD-COUNT(WS-EVAL-RESULT))
+               END-PERFORM
+          END-IF
+          PERFORM VARYING WS-ENV-IDX FROM 1 BY 1
+               UNTIL WS-ENV-IDX > WS-NODE-CHILD-COUNT(WS-MAP-WORK-NODE)
+               ADD 1 TO WS-NODE-CHILD-COUNT(WS-EVAL-RESULT)
+               MOVE WS-NODE-CHILD(WS-MAP-WORK-NODE, WS-ENV-IDX)
+                    TO WS-NODE-CHILD(WS-EVAL-RESULT,
+                         WS-NODE-CHILD-COUNT(WS-EVAL-RESULT))
+          END-PERFORM
+          IF WS-NODE-TYPE(WS-EVAL-RESULT) = WS-TYPE-VECTOR
+               PERFORM VARYING WS-STR-IDX FROM 3 BY 1
+                    UNTIL WS-STR-IDX > WS-NODE-CHILD-COUNT(WS-EVAL-NODE)
+                    PERFORM EVAL-ARG-SLOT-TO-NODE
+                    ADD 1 TO WS-NODE-CHILD-COUNT(WS-EVAL-RESULT)
+                    MOVE WS-CHILD-TEMP TO WS-NODE-CHILD(
+                         WS-EVAL-RESULT,
+                         WS-NODE-CHILD-COUNT(WS-EVAL-RESULT))
+               END-PERFORM
+          END-IF
+     ELSE
+          MOVE 'conj: bad arguments' TO WS-STR-RESULT
+          PERFORM EVAL-MAKE-ERROR
+     END-IF
+     SUBTRACT 1 FROM WS-EVAL-STACK-PTR.
+
+EVAL-NATIVE-META.
+     MOVE 2 TO WS-STR-IDX
+     PERFORM EVAL-ARG-SLOT-TO-NODE
+     IF WS-NODE-META(WS-CHILD-TEMP) > 0
+          MOVE WS-NODE-META(WS-CHILD-TEMP) TO WS-EVAL-RESULT
+     ELSE
+          MOVE WS-SCRATCH TO WS-EVAL-RESULT
+          MOVE WS-TYPE-NIL TO WS-NODE-TYPE(WS-SCRATCH)
+          MOVE 'nil' TO WS-NODE-VALUE(WS-SCRATCH)
+     END-IF
+     SUBTRACT 1 FROM WS-EVAL-STACK-PTR.
+
+EVAL-NATIVE-WITH-META.
+     MOVE 3 TO WS-STR-IDX
+     PERFORM EVAL-ARG-SLOT-TO-NODE
+     MOVE WS-CHILD-TEMP TO WS-EVAL-RESULT
+     PERFORM EVAL-RESULT-TO-NODE
+     MOVE WS-CHILD-TEMP TO WS-MAP-VALUE-NODE
+     MOVE 2 TO WS-STR-IDX
+     PERFORM EVAL-ARG-SLOT-TO-NODE
+     MOVE WS-CHILD-TEMP TO WS-MAP-WORK-NODE
+     MOVE WS-NEXT-FREE TO WS-EVAL-RESULT
+     ADD 1 TO WS-NEXT-FREE
+     MOVE WS-NODE-TYPE(WS-MAP-WORK-NODE)
+          TO WS-NODE-TYPE(WS-EVAL-RESULT)
+     MOVE WS-NODE-VALUE(WS-MAP-WORK-NODE)
+          TO WS-NODE-VALUE(WS-EVAL-RESULT)
+     MOVE WS-NODE-CHILD-COUNT(WS-MAP-WORK-NODE)
+          TO WS-NODE-CHILD-COUNT(WS-EVAL-RESULT)
+     PERFORM VARYING WS-ENV-IDX FROM 1 BY 1
+          UNTIL WS-ENV-IDX > WS-NODE-CHILD-COUNT(WS-MAP-WORK-NODE)
+          MOVE WS-NODE-CHILD(WS-MAP-WORK-NODE, WS-ENV-IDX)
+               TO WS-NODE-CHILD(WS-EVAL-RESULT, WS-ENV-IDX)
+     END-PERFORM
+     MOVE WS-MAP-VALUE-NODE TO WS-NODE-META(WS-EVAL-RESULT)
+     SUBTRACT 1 FROM WS-EVAL-STACK-PTR.
+
+*> str: concatenate all args as strings (no separators)
+EVAL-NATIVE-STR.
+     MOVE SPACES TO WS-STR-RESULT
+     MOVE 1 TO WS-STR-POS
+     MOVE WS-NODE-CHILD-COUNT(WS-EVAL-NODE)
+          TO WS-EVAL-CHILD-COUNT
+     PERFORM VARYING WS-STR-IDX FROM 2 BY 1
+          UNTIL WS-STR-IDX > WS-EVAL-CHILD-COUNT
+          PERFORM EVAL-ARG-SLOT-TO-NODE
+          MOVE WS-CHILD-TEMP TO WS-AST-ROOT
+          MOVE 'N' TO WS-PRINT-READABLY
+          PERFORM PR-STR
+          MOVE FUNCTION TRIM(WS-OUTPUT) TO WS-STR-TEMP
+          MOVE FUNCTION LENGTH(
+               FUNCTION TRIM(WS-STR-TEMP))
+               TO WS-STR-TEMP-LEN
+          IF WS-STR-TEMP-LEN > 0
+               MOVE WS-STR-TEMP(1:WS-STR-TEMP-LEN)
+                    TO WS-STR-RESULT(WS-STR-POS:
+                         WS-STR-TEMP-LEN)
+               ADD WS-STR-TEMP-LEN TO WS-STR-POS
+          END-IF
+     END-PERFORM
+     MOVE WS-SCRATCH TO WS-EVAL-RESULT
+     MOVE WS-TYPE-STRING TO WS-NODE-TYPE(WS-SCRATCH)
+     MOVE WS-STR-RESULT
+          TO WS-NODE-VALUE(WS-SCRATCH)
+     SUBTRACT 1 FROM WS-EVAL-STACK-PTR.
+
+*> pr-str: concatenate printed args with spaces
+EVAL-NATIVE-PRSTR.
+     MOVE SPACES TO WS-STR-RESULT
+     MOVE 1 TO WS-STR-POS
+     MOVE WS-NODE-CHILD-COUNT(WS-EVAL-NODE)
+          TO WS-EVAL-CHILD-COUNT
+     PERFORM VARYING WS-STR-IDX FROM 2 BY 1
+          UNTIL WS-STR-IDX > WS-EVAL-CHILD-COUNT
+          IF WS-STR-IDX > 2
+               MOVE ' ' TO WS-STR-RESULT(WS-STR-POS:1)
+               ADD 1 TO WS-STR-POS
+          END-IF
+          PERFORM EVAL-ARG-SLOT-TO-NODE
+          MOVE WS-CHILD-TEMP TO WS-AST-ROOT
+          MOVE 'Y' TO WS-PRINT-READABLY
+          PERFORM PR-STR
+          MOVE FUNCTION TRIM(WS-OUTPUT) TO WS-STR-TEMP
+          MOVE FUNCTION LENGTH(
+               FUNCTION TRIM(WS-STR-TEMP))
+               TO WS-STR-TEMP-LEN
+          IF WS-STR-TEMP-LEN > 0
+               MOVE WS-STR-TEMP(1:WS-STR-TEMP-LEN)
+                    TO WS-STR-RESULT(WS-STR-POS:WS-STR-TEMP-LEN)
+               ADD WS-STR-TEMP-LEN TO WS-STR-POS
+          END-IF
+     END-PERFORM
+     MOVE WS-SCRATCH TO WS-EVAL-RESULT
+     MOVE WS-TYPE-STRING TO WS-NODE-TYPE(WS-SCRATCH)
+     MOVE WS-STR-RESULT TO WS-NODE-VALUE(WS-SCRATCH)
+     SUBTRACT 1 FROM WS-EVAL-STACK-PTR.
+
+*> prn: print args space-separated with newline
+EVAL-NATIVE-PRN.
+     MOVE SPACES TO WS-STR-RESULT
+     MOVE 1 TO WS-STR-POS
+     MOVE WS-NODE-CHILD-COUNT(WS-EVAL-NODE)
+          TO WS-EVAL-CHILD-COUNT
+     PERFORM VARYING WS-STR-IDX FROM 2 BY 1
+          UNTIL WS-STR-IDX > WS-EVAL-CHILD-COUNT
+          IF WS-STR-IDX > 2
+               MOVE ' ' TO WS-STR-RESULT(WS-STR-POS:1)
+               ADD 1 TO WS-STR-POS
+          END-IF
+          PERFORM EVAL-ARG-SLOT-TO-NODE
+          MOVE WS-CHILD-TEMP TO WS-AST-ROOT
+          MOVE 'Y' TO WS-PRINT-READABLY
+          PERFORM PR-STR
+          MOVE FUNCTION TRIM(WS-OUTPUT) TO WS-STR-TEMP
+          MOVE FUNCTION LENGTH(
+               FUNCTION TRIM(WS-STR-TEMP))
+               TO WS-STR-TEMP-LEN
+          IF WS-STR-TEMP-LEN > 0
+               MOVE WS-STR-TEMP(1:WS-STR-TEMP-LEN)
+                    TO WS-STR-RESULT(WS-STR-POS:
+                         WS-STR-TEMP-LEN)
+               ADD WS-STR-TEMP-LEN TO WS-STR-POS
+          END-IF
+     END-PERFORM
+     DISPLAY FUNCTION TRIM(WS-STR-RESULT)
+     MOVE WS-SCRATCH TO WS-EVAL-RESULT
+     MOVE WS-TYPE-NIL TO WS-NODE-TYPE(WS-SCRATCH)
+     MOVE 'nil' TO WS-NODE-VALUE(WS-SCRATCH)
+     SUBTRACT 1 FROM WS-EVAL-STACK-PTR.
+
+*> println: same as prn
+EVAL-NATIVE-PRINTLN.
+     MOVE SPACES TO WS-STR-RESULT
+     MOVE 1 TO WS-STR-POS
+     MOVE WS-NODE-CHILD-COUNT(WS-EVAL-NODE)
+          TO WS-EVAL-CHILD-COUNT
+     PERFORM VARYING WS-STR-IDX FROM 2 BY 1
+          UNTIL WS-STR-IDX > WS-EVAL-CHILD-COUNT
+          IF WS-STR-IDX > 2
+               MOVE ' ' TO WS-STR-RESULT(WS-STR-POS:1)
+               ADD 1 TO WS-STR-POS
+          END-IF
+          PERFORM EVAL-ARG-SLOT-TO-NODE
+          MOVE WS-CHILD-TEMP TO WS-AST-ROOT
+          MOVE 'N' TO WS-PRINT-READABLY
+          PERFORM PR-STR
+          MOVE FUNCTION TRIM(WS-OUTPUT) TO WS-STR-TEMP
+          MOVE FUNCTION LENGTH(
+               FUNCTION TRIM(WS-STR-TEMP))
+               TO WS-STR-TEMP-LEN
+          IF WS-STR-TEMP-LEN > 0
+               MOVE WS-STR-TEMP(1:WS-STR-TEMP-LEN)
+                    TO WS-STR-RESULT(WS-STR-POS:
+                         WS-STR-TEMP-LEN)
+               ADD WS-STR-TEMP-LEN TO WS-STR-POS
+          END-IF
+     END-PERFORM
+     DISPLAY FUNCTION TRIM(WS-STR-RESULT)
+     MOVE WS-SCRATCH TO WS-EVAL-RESULT
+     MOVE WS-TYPE-NIL TO WS-NODE-TYPE(WS-SCRATCH)
+     MOVE 'nil' TO WS-NODE-VALUE(WS-SCRATCH)
+     SUBTRACT 1 FROM WS-EVAL-STACK-PTR.
+
+*> list: create a list from args
+EVAL-NATIVE-LIST.
+     MOVE WS-NEXT-FREE TO WS-EVAL-RESULT
+     ADD 1 TO WS-NEXT-FREE
+     MOVE WS-TYPE-LIST TO WS-NODE-TYPE(WS-EVAL-RESULT)
+     MOVE SPACES TO WS-NODE-VALUE(WS-EVAL-RESULT)
+     MOVE WS-NODE-CHILD-COUNT(WS-EVAL-NODE)
+          TO WS-EVAL-CHILD-COUNT
+     COMPUTE WS-NODE-CHILD-COUNT(WS-EVAL-RESULT)
+          = WS-EVAL-CHILD-COUNT - 1
+     PERFORM VARYING WS-STR-IDX FROM 2 BY 1
+          UNTIL WS-STR-IDX > WS-EVAL-CHILD-COUNT
+          PERFORM EVAL-ARG-SLOT-TO-NODE
+          COMPUTE WS-ENV-IDX = WS-STR-IDX - 1
+          MOVE WS-CHILD-TEMP
+               TO WS-NODE-CHILD(WS-EVAL-RESULT, WS-ENV-IDX)
+     END-PERFORM
+     SUBTRACT 1 FROM WS-EVAL-STACK-PTR.
+
+*> list?: check if arg is list type
+EVAL-NATIVE-LISTQ.
+     MOVE WS-SCRATCH TO WS-EVAL-RESULT
+     IF WS-EVAL-STK-ARG-TP(WS-EVAL-STACK-PTR, 2)
+          = WS-TYPE-LIST
+          MOVE WS-TYPE-TRUE TO WS-NODE-TYPE(WS-SCRATCH)
+          MOVE 'true' TO WS-NODE-VALUE(WS-SCRATCH)
+     ELSE
+          MOVE WS-TYPE-FALSE TO WS-NODE-TYPE(WS-SCRATCH)
+          MOVE 'false' TO WS-NODE-VALUE(WS-SCRATCH)
+     END-IF
+     SUBTRACT 1 FROM WS-EVAL-STACK-PTR.
+
+EVAL-NATIVE-NILQ.
+     MOVE WS-SCRATCH TO WS-EVAL-RESULT
+     IF WS-EVAL-STK-ARG-TP(WS-EVAL-STACK-PTR, 2) = WS-TYPE-NIL
+          MOVE WS-TYPE-TRUE TO WS-NODE-TYPE(WS-SCRATCH)
+          MOVE 'true' TO WS-NODE-VALUE(WS-SCRATCH)
+     ELSE
+          MOVE WS-TYPE-FALSE TO WS-NODE-TYPE(WS-SCRATCH)
+          MOVE 'false' TO WS-NODE-VALUE(WS-SCRATCH)
+     END-IF
+     SUBTRACT 1 FROM WS-EVAL-STACK-PTR.
+
+EVAL-NATIVE-TRUEQ.
+     MOVE WS-SCRATCH TO WS-EVAL-RESULT
+     IF WS-EVAL-STK-ARG-TP(WS-EVAL-STACK-PTR, 2) = WS-TYPE-TRUE
+          MOVE WS-TYPE-TRUE TO WS-NODE-TYPE(WS-SCRATCH)
+          MOVE 'true' TO WS-NODE-VALUE(WS-SCRATCH)
+     ELSE
+          MOVE WS-TYPE-FALSE TO WS-NODE-TYPE(WS-SCRATCH)
+          MOVE 'false' TO WS-NODE-VALUE(WS-SCRATCH)
+     END-IF
+     SUBTRACT 1 FROM WS-EVAL-STACK-PTR.
+
+EVAL-NATIVE-FALSEQ.
+     MOVE WS-SCRATCH TO WS-EVAL-RESULT
+     IF WS-EVAL-STK-ARG-TP(WS-EVAL-STACK-PTR, 2) = WS-TYPE-FALSE
+          MOVE WS-TYPE-TRUE TO WS-NODE-TYPE(WS-SCRATCH)
+          MOVE 'true' TO WS-NODE-VALUE(WS-SCRATCH)
+     ELSE
+          MOVE WS-TYPE-FALSE TO WS-NODE-TYPE(WS-SCRATCH)
+          MOVE 'false' TO WS-NODE-VALUE(WS-SCRATCH)
+     END-IF
+     SUBTRACT 1 FROM WS-EVAL-STACK-PTR.
+
+EVAL-NATIVE-SYMBOLQ.
+     MOVE WS-SCRATCH TO WS-EVAL-RESULT
+     IF WS-EVAL-STK-ARG-TP(WS-EVAL-STACK-PTR, 2) = WS-TYPE-SYMBOL
+          MOVE WS-TYPE-TRUE TO WS-NODE-TYPE(WS-SCRATCH)
+          MOVE 'true' TO WS-NODE-VALUE(WS-SCRATCH)
+     ELSE
+          MOVE WS-TYPE-FALSE TO WS-NODE-TYPE(WS-SCRATCH)
+          MOVE 'false' TO WS-NODE-VALUE(WS-SCRATCH)
+     END-IF
+     SUBTRACT 1 FROM WS-EVAL-STACK-PTR.
+
+EVAL-NATIVE-KEYWORDQ.
+     MOVE WS-SCRATCH TO WS-EVAL-RESULT
+     IF WS-EVAL-STK-ARG-TP(WS-EVAL-STACK-PTR, 2) = WS-TYPE-KEYWORD
+          MOVE WS-TYPE-TRUE TO WS-NODE-TYPE(WS-SCRATCH)
+          MOVE 'true' TO WS-NODE-VALUE(WS-SCRATCH)
+     ELSE
+          MOVE WS-TYPE-FALSE TO WS-NODE-TYPE(WS-SCRATCH)
+          MOVE 'false' TO WS-NODE-VALUE(WS-SCRATCH)
+     END-IF
+     SUBTRACT 1 FROM WS-EVAL-STACK-PTR.
+
+*> vector: create a vector from args
+EVAL-NATIVE-VECTOR.
+     MOVE WS-NEXT-FREE TO WS-EVAL-RESULT
+     ADD 1 TO WS-NEXT-FREE
+     MOVE WS-TYPE-VECTOR TO WS-NODE-TYPE(WS-EVAL-RESULT)
+     MOVE SPACES TO WS-NODE-VALUE(WS-EVAL-RESULT)
+     MOVE 0 TO WS-NODE-META(WS-EVAL-RESULT)
+     MOVE WS-NODE-CHILD-COUNT(WS-EVAL-NODE)
+          TO WS-EVAL-CHILD-COUNT
+     COMPUTE WS-NODE-CHILD-COUNT(WS-EVAL-RESULT)
+          = WS-EVAL-CHILD-COUNT - 1
+     PERFORM VARYING WS-STR-IDX FROM 2 BY 1
+          UNTIL WS-STR-IDX > WS-EVAL-CHILD-COUNT
+          PERFORM EVAL-ARG-SLOT-TO-NODE
+          COMPUTE WS-ENV-IDX = WS-STR-IDX - 1
+          MOVE WS-CHILD-TEMP
+               TO WS-NODE-CHILD(WS-EVAL-RESULT, WS-ENV-IDX)
+     END-PERFORM
+     SUBTRACT 1 FROM WS-EVAL-STACK-PTR.
+
+*> vector?: check if arg is vector type
+EVAL-NATIVE-VECTORQ.
+     MOVE WS-SCRATCH TO WS-EVAL-RESULT
+     IF WS-EVAL-STK-ARG-TP(WS-EVAL-STACK-PTR, 2)
+          = WS-TYPE-VECTOR
+          MOVE WS-TYPE-TRUE TO WS-NODE-TYPE(WS-SCRATCH)
+          MOVE 'true' TO WS-NODE-VALUE(WS-SCRATCH)
+     ELSE
+          MOVE WS-TYPE-FALSE TO WS-NODE-TYPE(WS-SCRATCH)
+          MOVE 'false' TO WS-NODE-VALUE(WS-SCRATCH)
+     END-IF
+     SUBTRACT 1 FROM WS-EVAL-STACK-PTR.
+
+EVAL-NATIVE-MAPQ.
+     MOVE WS-SCRATCH TO WS-EVAL-RESULT
+     IF WS-EVAL-STK-ARG-TP(WS-EVAL-STACK-PTR, 2) = WS-TYPE-MAP
+          MOVE WS-TYPE-TRUE TO WS-NODE-TYPE(WS-SCRATCH)
+          MOVE 'true' TO WS-NODE-VALUE(WS-SCRATCH)
+     ELSE
+          MOVE WS-TYPE-FALSE TO WS-NODE-TYPE(WS-SCRATCH)
+          MOVE 'false' TO WS-NODE-VALUE(WS-SCRATCH)
+     END-IF
+     SUBTRACT 1 FROM WS-EVAL-STACK-PTR.
+
+EVAL-NATIVE-MACROQ.
+     MOVE WS-SCRATCH TO WS-EVAL-RESULT
+     IF WS-EVAL-STK-ARG-TP(WS-EVAL-STACK-PTR, 2)
+          = WS-TYPE-MACRO
+          MOVE WS-TYPE-TRUE TO WS-NODE-TYPE(WS-SCRATCH)
+          MOVE 'true' TO WS-NODE-VALUE(WS-SCRATCH)
+     ELSE
+          MOVE WS-TYPE-FALSE TO WS-NODE-TYPE(WS-SCRATCH)
+          MOVE 'false' TO WS-NODE-VALUE(WS-SCRATCH)
+     END-IF
+     SUBTRACT 1 FROM WS-EVAL-STACK-PTR.
+
+EVAL-NATIVE-SEQUENTIALQ.
+     MOVE WS-SCRATCH TO WS-EVAL-RESULT
+     IF WS-EVAL-STK-ARG-TP(WS-EVAL-STACK-PTR, 2) = WS-TYPE-LIST
+          OR WS-EVAL-STK-ARG-TP(WS-EVAL-STACK-PTR, 2) = WS-TYPE-VECTOR
+          MOVE WS-TYPE-TRUE TO WS-NODE-TYPE(WS-SCRATCH)
+          MOVE 'true' TO WS-NODE-VALUE(WS-SCRATCH)
+     ELSE
+          MOVE WS-TYPE-FALSE TO WS-NODE-TYPE(WS-SCRATCH)
+          MOVE 'false' TO WS-NODE-VALUE(WS-SCRATCH)
+     END-IF
+     SUBTRACT 1 FROM WS-EVAL-STACK-PTR.
+
+EVAL-NATIVE-SYMBOL.
+     IF WS-EVAL-STK-ARG-TP(WS-EVAL-STACK-PTR, 2) = WS-TYPE-SYMBOL
+          MOVE 2 TO WS-STR-IDX
+          PERFORM EVAL-ARG-SLOT-TO-NODE
+          MOVE WS-CHILD-TEMP TO WS-EVAL-RESULT
+     ELSE IF WS-EVAL-STK-ARG-TP(WS-EVAL-STACK-PTR, 2) = WS-TYPE-STRING
+          MOVE WS-NEXT-FREE TO WS-EVAL-RESULT
+          ADD 1 TO WS-NEXT-FREE
+          MOVE WS-TYPE-SYMBOL TO WS-NODE-TYPE(WS-EVAL-RESULT)
+          MOVE SPACES TO WS-NODE-VALUE(WS-EVAL-RESULT)
+          MOVE WS-EVAL-STK-ARG-VL(WS-EVAL-STACK-PTR, 2)
+               TO WS-NODE-VALUE(WS-EVAL-RESULT)
+          MOVE 0 TO WS-NODE-CHILD-COUNT(WS-EVAL-RESULT)
+          MOVE 0 TO WS-NODE-META(WS-EVAL-RESULT)
+     ELSE
+          MOVE 'symbol: bad arguments' TO WS-STR-RESULT
+          PERFORM EVAL-MAKE-ERROR
+     END-IF
+     END-IF
+     SUBTRACT 1 FROM WS-EVAL-STACK-PTR.
+
+EVAL-NATIVE-KEYWORD.
+     IF WS-EVAL-STK-ARG-TP(WS-EVAL-STACK-PTR, 2) = WS-TYPE-KEYWORD
+          MOVE 2 TO WS-STR-IDX
+          PERFORM EVAL-ARG-SLOT-TO-NODE
+          MOVE WS-CHILD-TEMP TO WS-EVAL-RESULT
+     ELSE IF WS-EVAL-STK-ARG-TP(WS-EVAL-STACK-PTR, 2) = WS-TYPE-STRING
+          MOVE WS-NEXT-FREE TO WS-EVAL-RESULT
+          ADD 1 TO WS-NEXT-FREE
+          MOVE WS-TYPE-KEYWORD TO WS-NODE-TYPE(WS-EVAL-RESULT)
+          MOVE SPACES TO WS-NODE-VALUE(WS-EVAL-RESULT)
+          MOVE WS-EVAL-STK-ARG-VL(WS-EVAL-STACK-PTR, 2)
+               TO WS-NODE-VALUE(WS-EVAL-RESULT)
+          MOVE 0 TO WS-NODE-CHILD-COUNT(WS-EVAL-RESULT)
+          MOVE 0 TO WS-NODE-META(WS-EVAL-RESULT)
+     ELSE
+          MOVE 'keyword: bad arguments' TO WS-STR-RESULT
+          PERFORM EVAL-MAKE-ERROR
+     END-IF
+     END-IF
+     SUBTRACT 1 FROM WS-EVAL-STACK-PTR.
+
+*> vec: convert list to vector, preserve vector
+EVAL-NATIVE-VEC.
+     IF WS-EVAL-STK-ARG-TP(WS-EVAL-STACK-PTR, 2)
+          = WS-TYPE-VECTOR
+          MOVE FUNCTION NUMVAL(
+               WS-EVAL-STK-ARG-VL(WS-EVAL-STACK-PTR, 2)(1:4))
+               TO WS-EVAL-RESULT
+     ELSE
+          MOVE WS-NEXT-FREE TO WS-EVAL-RESULT
+          ADD 1 TO WS-NEXT-FREE
+          MOVE WS-TYPE-VECTOR TO WS-NODE-TYPE(WS-EVAL-RESULT)
+          MOVE SPACES TO WS-NODE-VALUE(WS-EVAL-RESULT)
+          MOVE 0 TO WS-NODE-META(WS-EVAL-RESULT)
+          IF WS-EVAL-STK-ARG-TP(WS-EVAL-STACK-PTR, 2)
+               = WS-TYPE-LIST
+               MOVE FUNCTION NUMVAL(
+                    WS-EVAL-STK-ARG-VL(WS-EVAL-STACK-PTR, 2)(1:4))
+                    TO WS-CHILD-TEMP
+               MOVE WS-NODE-CHILD-COUNT(WS-CHILD-TEMP)
+                    TO WS-NODE-CHILD-COUNT(WS-EVAL-RESULT)
+               PERFORM VARYING WS-STR-IDX FROM 1 BY 1
+                    UNTIL WS-STR-IDX > WS-NODE-CHILD-COUNT(WS-CHILD-TEMP)
+                    MOVE WS-NODE-CHILD(WS-CHILD-TEMP, WS-STR-IDX)
+                         TO WS-NODE-CHILD(WS-EVAL-RESULT, WS-STR-IDX)
+               END-PERFORM
+          ELSE
+               MOVE 0 TO WS-NODE-CHILD-COUNT(WS-EVAL-RESULT)
+          END-IF
+     END-IF
+     SUBTRACT 1 FROM WS-EVAL-STACK-PTR.
+
+*> cons: prepend one value to a list/vector, returning a list
+EVAL-NATIVE-CONS.
+     MOVE WS-NEXT-FREE TO WS-EVAL-RESULT
+     ADD 1 TO WS-NEXT-FREE
+     MOVE WS-TYPE-LIST TO WS-NODE-TYPE(WS-EVAL-RESULT)
+     MOVE SPACES TO WS-NODE-VALUE(WS-EVAL-RESULT)
+     MOVE 0 TO WS-NODE-META(WS-EVAL-RESULT)
+     MOVE 2 TO WS-STR-IDX
+     PERFORM EVAL-ARG-SLOT-TO-NODE
+     MOVE WS-CHILD-TEMP TO WS-NODE-CHILD(WS-EVAL-RESULT, 1)
+     IF WS-EVAL-STK-ARG-TP(WS-EVAL-STACK-PTR, 3) = WS-TYPE-LIST
+          OR WS-EVAL-STK-ARG-TP(WS-EVAL-STACK-PTR, 3) = WS-TYPE-VECTOR
+          MOVE FUNCTION NUMVAL(
+               WS-EVAL-STK-ARG-VL(WS-EVAL-STACK-PTR, 3)(1:4))
+               TO WS-CHILD-TEMP
+          ADD 1 TO WS-NODE-CHILD-COUNT(WS-EVAL-RESULT)
+          PERFORM VARYING WS-STR-IDX FROM 1 BY 1
+               UNTIL WS-STR-IDX > WS-NODE-CHILD-COUNT(WS-CHILD-TEMP)
+               COMPUTE WS-ENV-IDX = WS-STR-IDX + 1
+               MOVE WS-NODE-CHILD(WS-CHILD-TEMP, WS-STR-IDX)
+                    TO WS-NODE-CHILD(WS-EVAL-RESULT, WS-ENV-IDX)
+               ADD 1 TO WS-NODE-CHILD-COUNT(WS-EVAL-RESULT)
+          END-PERFORM
+     ELSE
+          MOVE 1 TO WS-NODE-CHILD-COUNT(WS-EVAL-RESULT)
+     END-IF
+     SUBTRACT 1 FROM WS-EVAL-STACK-PTR.
+
+*> concat: flatten all sequence args into a list
+EVAL-NATIVE-CONCAT.
+     MOVE WS-NEXT-FREE TO WS-EVAL-RESULT
+     ADD 1 TO WS-NEXT-FREE
+     MOVE WS-TYPE-LIST TO WS-NODE-TYPE(WS-EVAL-RESULT)
+     MOVE SPACES TO WS-NODE-VALUE(WS-EVAL-RESULT)
+     MOVE 0 TO WS-NODE-CHILD-COUNT(WS-EVAL-RESULT)
+     MOVE 0 TO WS-NODE-META(WS-EVAL-RESULT)
+     MOVE WS-NODE-CHILD-COUNT(WS-EVAL-NODE)
+          TO WS-EVAL-CHILD-COUNT
+     PERFORM VARYING WS-STR-IDX FROM 2 BY 1
+          UNTIL WS-STR-IDX > WS-EVAL-CHILD-COUNT
+          IF WS-EVAL-STK-ARG-TP(WS-EVAL-STACK-PTR, WS-STR-IDX)
+               = WS-TYPE-LIST
+               OR WS-EVAL-STK-ARG-TP(WS-EVAL-STACK-PTR, WS-STR-IDX)
+               = WS-TYPE-VECTOR
+               MOVE FUNCTION NUMVAL(
+                    WS-EVAL-STK-ARG-VL(WS-EVAL-STACK-PTR, WS-STR-IDX)(1:4))
+                    TO WS-CHILD-TEMP
+               PERFORM VARYING WS-ENV-IDX FROM 1 BY 1
+                    UNTIL WS-ENV-IDX > WS-NODE-CHILD-COUNT(WS-CHILD-TEMP)
+                    ADD 1 TO WS-NODE-CHILD-COUNT(WS-EVAL-RESULT)
+                    MOVE WS-NODE-CHILD(WS-CHILD-TEMP, WS-ENV-IDX)
+                         TO WS-NODE-CHILD(WS-EVAL-RESULT,
+                              WS-NODE-CHILD-COUNT(WS-EVAL-RESULT))
+               END-PERFORM
+          END-IF
+     END-PERFORM
+     SUBTRACT 1 FROM WS-EVAL-STACK-PTR.
+
+EVAL-NATIVE-NTH.
+     IF WS-EVAL-STK-ARG-TP(WS-EVAL-STACK-PTR, 2) = WS-TYPE-LIST
+          OR WS-EVAL-STK-ARG-TP(WS-EVAL-STACK-PTR, 2) = WS-TYPE-VECTOR
+          MOVE FUNCTION NUMVAL(
+               WS-EVAL-STK-ARG-VL(WS-EVAL-STACK-PTR, 2)(1:4))
+               TO WS-CHILD-TEMP
+          MOVE FUNCTION NUMVAL(
+               FUNCTION TRIM(WS-EVAL-STK-ARG-VL(WS-EVAL-STACK-PTR, 3)))
+               TO WS-EVAL-CALC-RESULT
+          IF WS-EVAL-CALC-RESULT >= 0
+               AND WS-EVAL-CALC-RESULT <
+                   WS-NODE-CHILD-COUNT(WS-CHILD-TEMP)
+               ADD 1 TO WS-EVAL-CALC-RESULT
+               MOVE WS-NODE-CHILD(WS-CHILD-TEMP, WS-EVAL-CALC-RESULT)
+                    TO WS-EVAL-RESULT
+          ELSE
+               MOVE 'nth: index out of range' TO WS-STR-RESULT
+               PERFORM EVAL-MAKE-ERROR
+          END-IF
+     ELSE
+          MOVE 'nth: bad arguments' TO WS-STR-RESULT
+          PERFORM EVAL-MAKE-ERROR
+     END-IF
+     SUBTRACT 1 FROM WS-EVAL-STACK-PTR.
+
+EVAL-NATIVE-FIRST.
+     IF WS-EVAL-STK-ARG-TP(WS-EVAL-STACK-PTR, 2) = WS-TYPE-NIL
+          MOVE WS-SCRATCH TO WS-EVAL-RESULT
+          MOVE WS-TYPE-NIL TO WS-NODE-TYPE(WS-SCRATCH)
+          MOVE 'nil' TO WS-NODE-VALUE(WS-SCRATCH)
+     ELSE IF WS-EVAL-STK-ARG-TP(WS-EVAL-STACK-PTR, 2) = WS-TYPE-LIST
+          OR WS-EVAL-STK-ARG-TP(WS-EVAL-STACK-PTR, 2) = WS-TYPE-VECTOR
+          MOVE FUNCTION NUMVAL(
+               WS-EVAL-STK-ARG-VL(WS-EVAL-STACK-PTR, 2)(1:4))
+               TO WS-CHILD-TEMP
+          IF WS-NODE-CHILD-COUNT(WS-CHILD-TEMP) > 0
+               MOVE WS-NODE-CHILD(WS-CHILD-TEMP, 1)
+                    TO WS-EVAL-RESULT
+          ELSE
+               MOVE WS-SCRATCH TO WS-EVAL-RESULT
+               MOVE WS-TYPE-NIL TO WS-NODE-TYPE(WS-SCRATCH)
+               MOVE 'nil' TO WS-NODE-VALUE(WS-SCRATCH)
+          END-IF
+     ELSE
+          MOVE 'first: bad arguments' TO WS-STR-RESULT
+          PERFORM EVAL-MAKE-ERROR
+     END-IF
+     END-IF
+     SUBTRACT 1 FROM WS-EVAL-STACK-PTR.
+
+EVAL-NATIVE-REST.
+     IF WS-EVAL-STK-ARG-TP(WS-EVAL-STACK-PTR, 2) = WS-TYPE-NIL
+          MOVE WS-NEXT-FREE TO WS-EVAL-RESULT
+          ADD 1 TO WS-NEXT-FREE
+          MOVE WS-TYPE-LIST TO WS-NODE-TYPE(WS-EVAL-RESULT)
+          MOVE SPACES TO WS-NODE-VALUE(WS-EVAL-RESULT)
+          MOVE 0 TO WS-NODE-CHILD-COUNT(WS-EVAL-RESULT)
+          MOVE 0 TO WS-NODE-META(WS-EVAL-RESULT)
+     ELSE IF WS-EVAL-STK-ARG-TP(WS-EVAL-STACK-PTR, 2) = WS-TYPE-LIST
+          OR WS-EVAL-STK-ARG-TP(WS-EVAL-STACK-PTR, 2) = WS-TYPE-VECTOR
+          MOVE FUNCTION NUMVAL(
+               WS-EVAL-STK-ARG-VL(WS-EVAL-STACK-PTR, 2)(1:4))
+               TO WS-CHILD-TEMP
+          MOVE WS-NEXT-FREE TO WS-EVAL-RESULT
+          ADD 1 TO WS-NEXT-FREE
+          MOVE WS-TYPE-LIST TO WS-NODE-TYPE(WS-EVAL-RESULT)
+          MOVE SPACES TO WS-NODE-VALUE(WS-EVAL-RESULT)
+          MOVE 0 TO WS-NODE-META(WS-EVAL-RESULT)
+          IF WS-NODE-CHILD-COUNT(WS-CHILD-TEMP) > 1
+               COMPUTE WS-NODE-CHILD-COUNT(WS-EVAL-RESULT) =
+                    WS-NODE-CHILD-COUNT(WS-CHILD-TEMP) - 1
+               PERFORM VARYING WS-STR-IDX FROM 2 BY 1
+                    UNTIL WS-STR-IDX > WS-NODE-CHILD-COUNT(WS-CHILD-TEMP)
+                    COMPUTE WS-ENV-IDX = WS-STR-IDX - 1
+                    MOVE WS-NODE-CHILD(WS-CHILD-TEMP, WS-STR-IDX)
+                         TO WS-NODE-CHILD(WS-EVAL-RESULT, WS-ENV-IDX)
+               END-PERFORM
+          ELSE
+               MOVE 0 TO WS-NODE-CHILD-COUNT(WS-EVAL-RESULT)
+          END-IF
+     ELSE
+          MOVE 'rest: bad arguments' TO WS-STR-RESULT
+          PERFORM EVAL-MAKE-ERROR
+     END-IF
+     END-IF
+     SUBTRACT 1 FROM WS-EVAL-STACK-PTR.
+
+EVAL-NATIVE-HASHMAP.
+     MOVE WS-NEXT-FREE TO WS-EVAL-RESULT
+     ADD 1 TO WS-NEXT-FREE
+     MOVE WS-TYPE-MAP TO WS-NODE-TYPE(WS-EVAL-RESULT)
+     MOVE SPACES TO WS-NODE-VALUE(WS-EVAL-RESULT)
+     MOVE 0 TO WS-NODE-CHILD-COUNT(WS-EVAL-RESULT)
+     MOVE 0 TO WS-NODE-META(WS-EVAL-RESULT)
+     MOVE WS-NODE-CHILD-COUNT(WS-EVAL-NODE) TO WS-EVAL-CHILD-COUNT
+     MOVE 2 TO WS-STR-IDX
+     PERFORM UNTIL WS-STR-IDX > WS-EVAL-CHILD-COUNT
+          PERFORM EVAL-ARG-SLOT-TO-NODE
+          MOVE WS-CHILD-TEMP TO WS-MAP-KEY-NODE
+          ADD 1 TO WS-STR-IDX
+          IF WS-STR-IDX <= WS-EVAL-CHILD-COUNT
+               PERFORM EVAL-ARG-SLOT-TO-NODE
+               MOVE WS-CHILD-TEMP TO WS-MAP-VALUE-NODE
+               PERFORM EVAL-MAP-UPSERT
+          END-IF
+          ADD 1 TO WS-STR-IDX
+     END-PERFORM
+     SUBTRACT 1 FROM WS-EVAL-STACK-PTR.
+
+EVAL-NATIVE-ASSOC.
+     IF WS-EVAL-STK-ARG-TP(WS-EVAL-STACK-PTR, 2) = WS-TYPE-MAP
+          MOVE FUNCTION NUMVAL(
+               WS-EVAL-STK-ARG-VL(WS-EVAL-STACK-PTR, 2)(1:4))
+               TO WS-MAP-WORK-NODE
+          MOVE WS-NEXT-FREE TO WS-EVAL-RESULT
+          ADD 1 TO WS-NEXT-FREE
+          MOVE WS-TYPE-MAP TO WS-NODE-TYPE(WS-EVAL-RESULT)
+          MOVE SPACES TO WS-NODE-VALUE(WS-EVAL-RESULT)
+          MOVE WS-NODE-CHILD-COUNT(WS-MAP-WORK-NODE)
+               TO WS-NODE-CHILD-COUNT(WS-EVAL-RESULT)
+          MOVE 0 TO WS-NODE-META(WS-EVAL-RESULT)
+          PERFORM VARYING WS-ENV-IDX FROM 1 BY 1
+               UNTIL WS-ENV-IDX > WS-NODE-CHILD-COUNT(WS-MAP-WORK-NODE)
+               MOVE WS-NODE-CHILD(WS-MAP-WORK-NODE, WS-ENV-IDX)
+                    TO WS-NODE-CHILD(WS-EVAL-RESULT, WS-ENV-IDX)
+          END-PERFORM
+          MOVE WS-NODE-CHILD-COUNT(WS-EVAL-NODE) TO WS-EVAL-CHILD-COUNT
+          MOVE 3 TO WS-STR-IDX
+          PERFORM UNTIL WS-STR-IDX > WS-EVAL-CHILD-COUNT
+               PERFORM EVAL-ARG-SLOT-TO-NODE
+               MOVE WS-CHILD-TEMP TO WS-MAP-KEY-NODE
+               ADD 1 TO WS-STR-IDX
+               IF WS-STR-IDX <= WS-EVAL-CHILD-COUNT
+                    PERFORM EVAL-ARG-SLOT-TO-NODE
+                    MOVE WS-CHILD-TEMP TO WS-MAP-VALUE-NODE
+                    PERFORM EVAL-MAP-UPSERT
+               END-IF
+               ADD 1 TO WS-STR-IDX
+          END-PERFORM
+     ELSE
+          MOVE 'assoc: bad arguments' TO WS-STR-RESULT
+          PERFORM EVAL-MAKE-ERROR
+     END-IF
+     SUBTRACT 1 FROM WS-EVAL-STACK-PTR.
+
+EVAL-NATIVE-GET.
+     IF WS-EVAL-STK-ARG-TP(WS-EVAL-STACK-PTR, 2) = WS-TYPE-NIL
+          MOVE WS-SCRATCH TO WS-EVAL-RESULT
+          MOVE WS-TYPE-NIL TO WS-NODE-TYPE(WS-SCRATCH)
+          MOVE 'nil' TO WS-NODE-VALUE(WS-SCRATCH)
+     ELSE IF WS-EVAL-STK-ARG-TP(WS-EVAL-STACK-PTR, 2) = WS-TYPE-MAP
+          MOVE FUNCTION NUMVAL(
+               WS-EVAL-STK-ARG-VL(WS-EVAL-STACK-PTR, 2)(1:4))
+               TO WS-MAP-WORK-NODE
+          MOVE 3 TO WS-NODE-TYPE(WS-SCRATCH)
+          MOVE 0 TO WS-CALL-DUMMY-NODE
+          MOVE 3 TO WS-STR-IDX
+          IF WS-EVAL-STK-ARG-TP(WS-EVAL-STACK-PTR, 3) = WS-TYPE-FN
+               OR WS-EVAL-STK-ARG-TP(WS-EVAL-STACK-PTR, 3) = WS-TYPE-MACRO
+               OR WS-EVAL-STK-ARG-TP(WS-EVAL-STACK-PTR, 3) = WS-TYPE-NATIVE
+               OR WS-EVAL-STK-ARG-TP(WS-EVAL-STACK-PTR, 3) = WS-TYPE-LIST
+               OR WS-EVAL-STK-ARG-TP(WS-EVAL-STACK-PTR, 3) = WS-TYPE-VECTOR
+               OR WS-EVAL-STK-ARG-TP(WS-EVAL-STACK-PTR, 3) = WS-TYPE-MAP
+               OR WS-EVAL-STK-ARG-TP(WS-EVAL-STACK-PTR, 3) = WS-TYPE-ATOM
+               MOVE FUNCTION NUMVAL(
+                    WS-EVAL-STK-ARG-VL(WS-EVAL-STACK-PTR, 3)(1:4))
+                    TO WS-MAP-KEY-NODE
+          ELSE
+               MOVE WS-SCRATCH TO WS-MAP-KEY-NODE
+               MOVE WS-EVAL-STK-ARG-TP(WS-EVAL-STACK-PTR, 3)
+                    TO WS-NODE-TYPE(WS-SCRATCH)
+               MOVE WS-EVAL-STK-ARG-VL(WS-EVAL-STACK-PTR, 3)
+                    TO WS-NODE-VALUE(WS-SCRATCH)
+          END-IF
+          MOVE 0 TO WS-CALL-DUMMY-NODE
+          PERFORM VARYING WS-ENV-IDX FROM 1 BY 2
+               UNTIL WS-ENV-IDX > WS-NODE-CHILD-COUNT(WS-MAP-WORK-NODE)
+                    OR WS-CALL-DUMMY-NODE > 0
+               MOVE WS-NODE-CHILD(WS-MAP-WORK-NODE, WS-ENV-IDX)
+                    TO WS-ENV-RESULT
+               IF WS-NODE-TYPE(WS-ENV-RESULT)
+                    = WS-NODE-TYPE(WS-MAP-KEY-NODE)
+                    AND FUNCTION TRIM(WS-NODE-VALUE(WS-ENV-RESULT))
+                        = FUNCTION TRIM(WS-NODE-VALUE(WS-MAP-KEY-NODE))
+                    COMPUTE WS-CALL-DUMMY-NODE = WS-ENV-IDX + 1
+               END-IF
+          END-PERFORM
+          IF WS-CALL-DUMMY-NODE > 0
+               MOVE WS-NODE-CHILD(WS-MAP-WORK-NODE, WS-CALL-DUMMY-NODE)
+                    TO WS-EVAL-RESULT
+          ELSE
+               MOVE WS-SCRATCH TO WS-EVAL-RESULT
+               MOVE WS-TYPE-NIL TO WS-NODE-TYPE(WS-SCRATCH)
+               MOVE 'nil' TO WS-NODE-VALUE(WS-SCRATCH)
+          END-IF
+     ELSE
+          MOVE 'get: bad arguments' TO WS-STR-RESULT
+          PERFORM EVAL-MAKE-ERROR
+     END-IF
+     END-IF
+     SUBTRACT 1 FROM WS-EVAL-STACK-PTR.
+
+EVAL-NATIVE-CONTAINSQ.
+     MOVE WS-SCRATCH TO WS-EVAL-RESULT
+     IF WS-EVAL-STK-ARG-TP(WS-EVAL-STACK-PTR, 2) = WS-TYPE-MAP
+          MOVE FUNCTION NUMVAL(
+               WS-EVAL-STK-ARG-VL(WS-EVAL-STACK-PTR, 2)(1:4))
+               TO WS-MAP-WORK-NODE
+          IF WS-EVAL-STK-ARG-TP(WS-EVAL-STACK-PTR, 3) = WS-TYPE-FN
+               OR WS-EVAL-STK-ARG-TP(WS-EVAL-STACK-PTR, 3) = WS-TYPE-MACRO
+               OR WS-EVAL-STK-ARG-TP(WS-EVAL-STACK-PTR, 3) = WS-TYPE-NATIVE
+               OR WS-EVAL-STK-ARG-TP(WS-EVAL-STACK-PTR, 3) = WS-TYPE-LIST
+               OR WS-EVAL-STK-ARG-TP(WS-EVAL-STACK-PTR, 3) = WS-TYPE-VECTOR
+               OR WS-EVAL-STK-ARG-TP(WS-EVAL-STACK-PTR, 3) = WS-TYPE-MAP
+               OR WS-EVAL-STK-ARG-TP(WS-EVAL-STACK-PTR, 3) = WS-TYPE-ATOM
+               MOVE FUNCTION NUMVAL(
+                    WS-EVAL-STK-ARG-VL(WS-EVAL-STACK-PTR, 3)(1:4))
+                    TO WS-MAP-KEY-NODE
+          ELSE
+               MOVE WS-SCRATCH TO WS-MAP-KEY-NODE
+               MOVE WS-EVAL-STK-ARG-TP(WS-EVAL-STACK-PTR, 3)
+                    TO WS-NODE-TYPE(WS-SCRATCH)
+               MOVE WS-EVAL-STK-ARG-VL(WS-EVAL-STACK-PTR, 3)
+                    TO WS-NODE-VALUE(WS-SCRATCH)
+          END-IF
+          MOVE 0 TO WS-CALL-DUMMY-NODE
+          PERFORM VARYING WS-ENV-IDX FROM 1 BY 2
+               UNTIL WS-ENV-IDX > WS-NODE-CHILD-COUNT(WS-MAP-WORK-NODE)
+                    OR WS-CALL-DUMMY-NODE > 0
+               MOVE WS-NODE-CHILD(WS-MAP-WORK-NODE, WS-ENV-IDX)
+                    TO WS-ENV-RESULT
+               IF WS-NODE-TYPE(WS-ENV-RESULT)
+                    = WS-NODE-TYPE(WS-MAP-KEY-NODE)
+                    AND FUNCTION TRIM(WS-NODE-VALUE(WS-ENV-RESULT))
+                        = FUNCTION TRIM(WS-NODE-VALUE(WS-MAP-KEY-NODE))
+                    MOVE 1 TO WS-CALL-DUMMY-NODE
+               END-IF
+          END-PERFORM
+          IF WS-CALL-DUMMY-NODE > 0
+               MOVE WS-TYPE-TRUE TO WS-NODE-TYPE(WS-SCRATCH)
+               MOVE 'true' TO WS-NODE-VALUE(WS-SCRATCH)
+          ELSE
+               MOVE WS-TYPE-FALSE TO WS-NODE-TYPE(WS-SCRATCH)
+               MOVE 'false' TO WS-NODE-VALUE(WS-SCRATCH)
+          END-IF
+     ELSE
+          MOVE WS-TYPE-FALSE TO WS-NODE-TYPE(WS-SCRATCH)
+          MOVE 'false' TO WS-NODE-VALUE(WS-SCRATCH)
+     END-IF
+     SUBTRACT 1 FROM WS-EVAL-STACK-PTR.
+
+EVAL-NATIVE-KEYS.
+     IF WS-EVAL-STK-ARG-TP(WS-EVAL-STACK-PTR, 2) = WS-TYPE-MAP
+          MOVE FUNCTION NUMVAL(
+               WS-EVAL-STK-ARG-VL(WS-EVAL-STACK-PTR, 2)(1:4))
+               TO WS-MAP-WORK-NODE
+          MOVE WS-NEXT-FREE TO WS-EVAL-RESULT
+          ADD 1 TO WS-NEXT-FREE
+          MOVE WS-TYPE-LIST TO WS-NODE-TYPE(WS-EVAL-RESULT)
+          MOVE SPACES TO WS-NODE-VALUE(WS-EVAL-RESULT)
+          MOVE 0 TO WS-NODE-META(WS-EVAL-RESULT)
+          MOVE 0 TO WS-NODE-CHILD-COUNT(WS-EVAL-RESULT)
+          PERFORM VARYING WS-ENV-IDX FROM 1 BY 2
+               UNTIL WS-ENV-IDX > WS-NODE-CHILD-COUNT(WS-MAP-WORK-NODE)
+               ADD 1 TO WS-NODE-CHILD-COUNT(WS-EVAL-RESULT)
+               MOVE WS-NODE-CHILD(WS-MAP-WORK-NODE, WS-ENV-IDX)
+                    TO WS-NODE-CHILD(WS-EVAL-RESULT,
+                         WS-NODE-CHILD-COUNT(WS-EVAL-RESULT))
+          END-PERFORM
+     ELSE
+          MOVE 'keys: bad arguments' TO WS-STR-RESULT
+          PERFORM EVAL-MAKE-ERROR
+     END-IF
+     SUBTRACT 1 FROM WS-EVAL-STACK-PTR.
+
+EVAL-NATIVE-VALS.
+     IF WS-EVAL-STK-ARG-TP(WS-EVAL-STACK-PTR, 2) = WS-TYPE-MAP
+          MOVE FUNCTION NUMVAL(
+               WS-EVAL-STK-ARG-VL(WS-EVAL-STACK-PTR, 2)(1:4))
+               TO WS-MAP-WORK-NODE
+          MOVE WS-NEXT-FREE TO WS-EVAL-RESULT
+          ADD 1 TO WS-NEXT-FREE
+          MOVE WS-TYPE-LIST TO WS-NODE-TYPE(WS-EVAL-RESULT)
+          MOVE SPACES TO WS-NODE-VALUE(WS-EVAL-RESULT)
+          MOVE 0 TO WS-NODE-META(WS-EVAL-RESULT)
+          MOVE 0 TO WS-NODE-CHILD-COUNT(WS-EVAL-RESULT)
+          PERFORM VARYING WS-ENV-IDX FROM 2 BY 2
+               UNTIL WS-ENV-IDX > WS-NODE-CHILD-COUNT(WS-MAP-WORK-NODE)
+               ADD 1 TO WS-NODE-CHILD-COUNT(WS-EVAL-RESULT)
+               MOVE WS-NODE-CHILD(WS-MAP-WORK-NODE, WS-ENV-IDX)
+                    TO WS-NODE-CHILD(WS-EVAL-RESULT,
+                         WS-NODE-CHILD-COUNT(WS-EVAL-RESULT))
+          END-PERFORM
+     ELSE
+          MOVE 'vals: bad arguments' TO WS-STR-RESULT
+          PERFORM EVAL-MAKE-ERROR
+     END-IF
+     SUBTRACT 1 FROM WS-EVAL-STACK-PTR.
+
+EVAL-NATIVE-APPLY.
+     MOVE WS-NODE-CHILD-COUNT(WS-EVAL-NODE) TO WS-EVAL-CHILD-COUNT
+     MOVE WS-EVAL-CHILD-COUNT TO WS-CALL-SRC-SLOT
+     IF WS-EVAL-STK-ARG-TP(WS-EVAL-STACK-PTR, WS-CALL-SRC-SLOT)
+          = WS-TYPE-LIST
+          OR WS-EVAL-STK-ARG-TP(WS-EVAL-STACK-PTR, WS-CALL-SRC-SLOT)
+          = WS-TYPE-VECTOR
+          MOVE FUNCTION NUMVAL(
+               WS-EVAL-STK-ARG-VL(WS-EVAL-STACK-PTR, WS-CALL-SRC-SLOT)(1:4))
+               TO WS-MAP-WORK-NODE
+          MOVE WS-NEXT-FREE TO WS-CALL-DUMMY-NODE
+          ADD 1 TO WS-NEXT-FREE
+          MOVE WS-TYPE-LIST TO WS-NODE-TYPE(WS-CALL-DUMMY-NODE)
+          MOVE SPACES TO WS-NODE-VALUE(WS-CALL-DUMMY-NODE)
+          MOVE 0 TO WS-NODE-META(WS-CALL-DUMMY-NODE)
+          MOVE 2 TO WS-CALL-SRC-SLOT
+          MOVE 1 TO WS-STR-IDX
+          PERFORM EVAL-COPY-ARG-SLOT
+          MOVE 3 TO WS-CALL-SRC-SLOT
+          MOVE 2 TO WS-STR-IDX
+          PERFORM UNTIL WS-CALL-SRC-SLOT >= WS-EVAL-CHILD-COUNT
+               PERFORM EVAL-COPY-ARG-SLOT
+               ADD 1 TO WS-CALL-SRC-SLOT
+               ADD 1 TO WS-STR-IDX
+          END-PERFORM
+          PERFORM VARYING WS-ENV-IDX FROM 1 BY 1
+               UNTIL WS-ENV-IDX > WS-NODE-CHILD-COUNT(WS-MAP-WORK-NODE)
+               MOVE WS-NODE-CHILD(WS-MAP-WORK-NODE, WS-ENV-IDX)
+                    TO WS-CHILD-TEMP
+               PERFORM EVAL-STORE-NODE-IN-ARG
+               ADD 1 TO WS-STR-IDX
+          END-PERFORM
+          COMPUTE WS-NODE-CHILD-COUNT(WS-CALL-DUMMY-NODE) = WS-STR-IDX - 1
+          COMPUTE WS-EVAL-STK-CHILD(WS-EVAL-STACK-PTR) = WS-STR-IDX - 1
+          MOVE WS-CALL-DUMMY-NODE TO WS-EVAL-STK-NODE(WS-EVAL-STACK-PTR)
+          PERFORM EVAL-APPLY-DO
+     ELSE
+          MOVE 'apply: bad arguments' TO WS-STR-RESULT
+          PERFORM EVAL-MAKE-ERROR
+          SUBTRACT 1 FROM WS-EVAL-STACK-PTR
+     END-IF.
+
+EVAL-NATIVE-MAP.
+     IF WS-EVAL-STK-ARG-TP(WS-EVAL-STACK-PTR, 3) = WS-TYPE-LIST
+          OR WS-EVAL-STK-ARG-TP(WS-EVAL-STACK-PTR, 3) = WS-TYPE-VECTOR
+          MOVE FUNCTION NUMVAL(
+               WS-EVAL-STK-ARG-VL(WS-EVAL-STACK-PTR, 3)(1:4))
+               TO WS-EVAL-STK-NODE(WS-EVAL-STACK-PTR)
+          MOVE WS-NEXT-FREE TO WS-EVAL-STK-EXTRA(WS-EVAL-STACK-PTR)
+          ADD 1 TO WS-NEXT-FREE
+          MOVE WS-EVAL-STK-EXTRA(WS-EVAL-STACK-PTR)
+               TO WS-MAP-VALUE-NODE
+          MOVE WS-TYPE-LIST TO WS-NODE-TYPE(WS-MAP-VALUE-NODE)
+          MOVE SPACES TO WS-NODE-VALUE(WS-MAP-VALUE-NODE)
+          MOVE 0 TO WS-NODE-META(WS-MAP-VALUE-NODE)
+          MOVE 0 TO WS-NODE-CHILD-COUNT(WS-MAP-VALUE-NODE)
+          MOVE 1 TO WS-EVAL-STK-CHILD(WS-EVAL-STACK-PTR)
+          MOVE 13 TO WS-EVAL-STK-MODE(WS-EVAL-STACK-PTR)
+          MOVE WS-EVAL-STK-NODE(WS-EVAL-STACK-PTR)
+               TO WS-MAP-WORK-NODE
+          IF WS-NODE-CHILD-COUNT(WS-MAP-WORK-NODE) = 0
+               MOVE WS-MAP-VALUE-NODE TO WS-EVAL-RESULT
+               SUBTRACT 1 FROM WS-EVAL-STACK-PTR
+          ELSE
+               PERFORM EVAL-MAP-PUSH-CALL
+          END-IF
+     ELSE
+          MOVE 'map: bad arguments' TO WS-STR-RESULT
+          PERFORM EVAL-MAKE-ERROR
+          SUBTRACT 1 FROM WS-EVAL-STACK-PTR
+     END-IF.
+
+EVAL-NATIVE-MAP-STEP.
+     IF WS-NODE-TYPE(WS-EVAL-RESULT) = WS-TYPE-ERROR
+          OR WS-NODE-TYPE(WS-EVAL-RESULT) = WS-TYPE-THROWN
+          SUBTRACT 1 FROM WS-EVAL-STACK-PTR
+     ELSE
+          MOVE WS-EVAL-STK-EXTRA(WS-EVAL-STACK-PTR)
+               TO WS-MAP-VALUE-NODE
+          PERFORM EVAL-RESULT-TO-NODE
+          ADD 1 TO WS-NODE-CHILD-COUNT(WS-MAP-VALUE-NODE)
+          MOVE WS-CHILD-TEMP TO WS-NODE-CHILD(
+               WS-MAP-VALUE-NODE,
+               WS-NODE-CHILD-COUNT(WS-MAP-VALUE-NODE))
+          ADD 1 TO WS-EVAL-STK-CHILD(WS-EVAL-STACK-PTR)
+          MOVE WS-EVAL-STK-NODE(WS-EVAL-STACK-PTR)
+               TO WS-MAP-WORK-NODE
+          IF WS-EVAL-STK-CHILD(WS-EVAL-STACK-PTR) >
+               WS-NODE-CHILD-COUNT(WS-MAP-WORK-NODE)
+               MOVE WS-MAP-VALUE-NODE TO WS-EVAL-RESULT
+               SUBTRACT 1 FROM WS-EVAL-STACK-PTR
+          ELSE
+               PERFORM EVAL-MAP-PUSH-CALL
+          END-IF
+     END-IF.
+
+EVAL-MAP-PUSH-CALL.
+     MOVE WS-EVAL-STK-NODE(WS-EVAL-STACK-PTR)
+          TO WS-MAP-WORK-NODE
+     MOVE WS-EVAL-STK-CHILD(WS-EVAL-STACK-PTR)
+          TO WS-MAP-KEY-NODE
+     MOVE WS-NODE-CHILD(WS-MAP-WORK-NODE, WS-MAP-KEY-NODE)
+          TO WS-CHILD-TEMP
+     ADD 1 TO WS-EVAL-STACK-PTR
+     MOVE WS-NEXT-FREE TO WS-CALL-DUMMY-NODE
+     ADD 1 TO WS-NEXT-FREE
+     MOVE WS-TYPE-LIST TO WS-NODE-TYPE(WS-CALL-DUMMY-NODE)
+     MOVE SPACES TO WS-NODE-VALUE(WS-CALL-DUMMY-NODE)
+     MOVE 2 TO WS-NODE-CHILD-COUNT(WS-CALL-DUMMY-NODE)
+     MOVE 0 TO WS-NODE-META(WS-CALL-DUMMY-NODE)
+     MOVE 5 TO WS-EVAL-STK-MODE(WS-EVAL-STACK-PTR)
+     MOVE WS-CALL-DUMMY-NODE TO WS-EVAL-STK-NODE(WS-EVAL-STACK-PTR)
+     MOVE WS-EVAL-STK-ENV(WS-EVAL-STACK-PTR - 1)
+          TO WS-EVAL-STK-ENV(WS-EVAL-STACK-PTR)
+     MOVE 2 TO WS-EVAL-STK-CHILD(WS-EVAL-STACK-PTR)
+     MOVE 0 TO WS-EVAL-STK-EXTRA(WS-EVAL-STACK-PTR)
+     MOVE WS-CALL-DUMMY-NODE TO WS-EVAL-STK-MARK(WS-EVAL-STACK-PTR)
+     MOVE WS-EVAL-STK-ARG-TP(WS-EVAL-STACK-PTR - 1, 2)
+          TO WS-EVAL-STK-ARG-TP(WS-EVAL-STACK-PTR, 1)
+     MOVE WS-EVAL-STK-ARG-VL(WS-EVAL-STACK-PTR - 1, 2)
+          TO WS-EVAL-STK-ARG-VL(WS-EVAL-STACK-PTR, 1)
+     MOVE 2 TO WS-STR-IDX
+     PERFORM EVAL-STORE-NODE-IN-ARG.
+
+*> empty?: check if list arg is empty
+EVAL-NATIVE-EMPTYQ.
+     MOVE WS-SCRATCH TO WS-EVAL-RESULT
+     IF WS-EVAL-STK-ARG-TP(WS-EVAL-STACK-PTR, 2)
+          = WS-TYPE-LIST
+          OR WS-EVAL-STK-ARG-TP(WS-EVAL-STACK-PTR, 2)
+          = WS-TYPE-VECTOR
+          MOVE FUNCTION NUMVAL(
+               WS-EVAL-STK-ARG-VL(WS-EVAL-STACK-PTR, 2)
+               (1:4))
+               TO WS-CHILD-TEMP
+          IF WS-NODE-CHILD-COUNT(WS-CHILD-TEMP) = 0
+               MOVE WS-TYPE-TRUE
+                    TO WS-NODE-TYPE(WS-SCRATCH)
+               MOVE 'true' TO WS-NODE-VALUE(WS-SCRATCH)
+          ELSE
+               MOVE WS-TYPE-FALSE
+                    TO WS-NODE-TYPE(WS-SCRATCH)
+               MOVE 'false' TO WS-NODE-VALUE(WS-SCRATCH)
+          END-IF
+     ELSE
+          MOVE WS-TYPE-TRUE TO WS-NODE-TYPE(WS-SCRATCH)
+          MOVE 'true' TO WS-NODE-VALUE(WS-SCRATCH)
+     END-IF
+     SUBTRACT 1 FROM WS-EVAL-STACK-PTR.
+
+*> count: return number of elements in list
+EVAL-NATIVE-COUNT.
+     MOVE WS-SCRATCH TO WS-EVAL-RESULT
+     MOVE WS-TYPE-INT TO WS-NODE-TYPE(WS-SCRATCH)
+     IF WS-EVAL-STK-ARG-TP(WS-EVAL-STACK-PTR, 2)
+          = WS-TYPE-LIST
+          OR WS-EVAL-STK-ARG-TP(WS-EVAL-STACK-PTR, 2)
+          = WS-TYPE-VECTOR
+          MOVE FUNCTION NUMVAL(
+               WS-EVAL-STK-ARG-VL(WS-EVAL-STACK-PTR, 2)
+               (1:4))
+               TO WS-CHILD-TEMP
+          MOVE WS-NODE-CHILD-COUNT(WS-CHILD-TEMP)
+               TO WS-EVAL-CALC-RESULT
+          MOVE WS-EVAL-CALC-RESULT TO WS-EVAL-DISPLAY
+          MOVE FUNCTION TRIM(WS-EVAL-DISPLAY)
+               TO WS-NODE-VALUE(WS-SCRATCH)
+     ELSE
+          MOVE '0' TO WS-NODE-VALUE(WS-SCRATCH)
+     END-IF
+     SUBTRACT 1 FROM WS-EVAL-STACK-PTR.
+
+EVAL-NATIVE-EQUAL.
+     MOVE WS-SCRATCH TO WS-EVAL-RESULT
+     MOVE WS-TYPE-FALSE TO WS-NODE-TYPE(WS-SCRATCH)
+     MOVE 'false' TO WS-NODE-VALUE(WS-SCRATCH)
+     IF WS-EVAL-STK-ARG-TP(WS-EVAL-STACK-PTR, 2)
+          = WS-EVAL-STK-ARG-TP(WS-EVAL-STACK-PTR, 3)
+          IF WS-EVAL-STK-ARG-TP(WS-EVAL-STACK-PTR, 2) = WS-TYPE-NIL
+               OR WS-EVAL-STK-ARG-TP(WS-EVAL-STACK-PTR, 2) = WS-TYPE-TRUE
+               OR WS-EVAL-STK-ARG-TP(WS-EVAL-STACK-PTR, 2) = WS-TYPE-FALSE
+               MOVE WS-TYPE-TRUE TO WS-NODE-TYPE(WS-SCRATCH)
+               MOVE 'true' TO WS-NODE-VALUE(WS-SCRATCH)
+          END-IF
+          IF WS-NODE-TYPE(WS-SCRATCH) = WS-TYPE-FALSE
+               IF WS-EVAL-STK-ARG-VL(WS-EVAL-STACK-PTR, 2)
+                    = WS-EVAL-STK-ARG-VL(WS-EVAL-STACK-PTR, 3)
+                    MOVE WS-TYPE-TRUE TO WS-NODE-TYPE(WS-SCRATCH)
+                    MOVE 'true' TO WS-NODE-VALUE(WS-SCRATCH)
+               END-IF
+          END-IF
+     END-IF
+     IF WS-NODE-TYPE(WS-SCRATCH) = WS-TYPE-FALSE
+          IF WS-EVAL-STK-ARG-TP(WS-EVAL-STACK-PTR, 2) = WS-TYPE-LIST
+               OR WS-EVAL-STK-ARG-TP(WS-EVAL-STACK-PTR, 2) = WS-TYPE-VECTOR
+               IF WS-EVAL-STK-ARG-TP(WS-EVAL-STACK-PTR, 3) = WS-TYPE-LIST
+                    OR WS-EVAL-STK-ARG-TP(WS-EVAL-STACK-PTR, 3) = WS-TYPE-VECTOR
+                    MOVE 2 TO WS-STR-IDX
+                    PERFORM EVAL-ARG-SLOT-TO-NODE
+                    MOVE WS-CHILD-TEMP TO WS-AST-ROOT
+                    PERFORM PR-STR
+                    MOVE FUNCTION TRIM(WS-OUTPUT) TO WS-STR-RESULT
+                    PERFORM EVAL-EQUAL-NORMALIZE-SEQ
+                    MOVE 3 TO WS-STR-IDX
+                    PERFORM EVAL-ARG-SLOT-TO-NODE
+                    MOVE WS-CHILD-TEMP TO WS-AST-ROOT
+                    PERFORM PR-STR
+                    MOVE FUNCTION TRIM(WS-OUTPUT) TO WS-STR-TEMP
+                    PERFORM EVAL-EQUAL-NORMALIZE-TEMP
+                    IF FUNCTION TRIM(WS-STR-RESULT)
+                         = FUNCTION TRIM(WS-STR-TEMP)
+                         MOVE WS-TYPE-TRUE TO WS-NODE-TYPE(WS-SCRATCH)
+                         MOVE 'true' TO WS-NODE-VALUE(WS-SCRATCH)
+                    END-IF
+               END-IF
+          END-IF
+     END-IF
+     SUBTRACT 1 FROM WS-EVAL-STACK-PTR.
+
+EVAL-EQUAL-NORMALIZE-SEQ.
+     MOVE FUNCTION LENGTH(FUNCTION TRIM(WS-STR-RESULT))
+          TO WS-STR-TEMP-LEN
+     PERFORM VARYING WS-STR-IDX FROM 1 BY 1
+          UNTIL WS-STR-IDX > WS-STR-TEMP-LEN
+          IF WS-STR-RESULT(WS-STR-IDX:1) = '['
+               MOVE '(' TO WS-STR-RESULT(WS-STR-IDX:1)
+          ELSE IF WS-STR-RESULT(WS-STR-IDX:1) = ']'
+               MOVE ')' TO WS-STR-RESULT(WS-STR-IDX:1)
+          END-IF
+          END-IF
+     END-PERFORM.
+
+EVAL-EQUAL-NORMALIZE-TEMP.
+     MOVE FUNCTION LENGTH(FUNCTION TRIM(WS-STR-TEMP))
+          TO WS-STR-TEMP-LEN
+     PERFORM VARYING WS-STR-IDX FROM 1 BY 1
+          UNTIL WS-STR-IDX > WS-STR-TEMP-LEN
+          IF WS-STR-TEMP(WS-STR-IDX:1) = '['
+               MOVE '(' TO WS-STR-TEMP(WS-STR-IDX:1)
+          ELSE IF WS-STR-TEMP(WS-STR-IDX:1) = ']'
+               MOVE ')' TO WS-STR-TEMP(WS-STR-IDX:1)
+          END-IF
+          END-IF
+     END-PERFORM.
+
+*> Ensure WS-CHILD-TEMP receives a stable node index for WS-EVAL-RESULT.
+EVAL-RESULT-TO-NODE.
+     IF WS-NODE-TYPE(WS-EVAL-RESULT) = WS-TYPE-FN
+          OR WS-NODE-TYPE(WS-EVAL-RESULT) = WS-TYPE-MACRO
+          OR WS-NODE-TYPE(WS-EVAL-RESULT) = WS-TYPE-NATIVE
+          OR WS-NODE-TYPE(WS-EVAL-RESULT) = WS-TYPE-LIST
+          OR WS-NODE-TYPE(WS-EVAL-RESULT) = WS-TYPE-VECTOR
+          OR WS-NODE-TYPE(WS-EVAL-RESULT) = WS-TYPE-MAP
+          OR WS-NODE-TYPE(WS-EVAL-RESULT) = WS-TYPE-ATOM
+          MOVE WS-EVAL-RESULT TO WS-CHILD-TEMP
+     ELSE
+          MOVE WS-NEXT-FREE TO WS-CHILD-TEMP
+          ADD 1 TO WS-NEXT-FREE
+          MOVE WS-NODE-TYPE(WS-EVAL-RESULT)
+               TO WS-NODE-TYPE(WS-CHILD-TEMP)
+          MOVE WS-NODE-VALUE(WS-EVAL-RESULT)
+               TO WS-NODE-VALUE(WS-CHILD-TEMP)
+          MOVE WS-NODE-CHILD-COUNT(WS-EVAL-RESULT)
+               TO WS-NODE-CHILD-COUNT(WS-CHILD-TEMP)
+          MOVE WS-NODE-META(WS-EVAL-RESULT)
+               TO WS-NODE-META(WS-CHILD-TEMP)
+     END-IF.
+
+*> Convert current frame arg slot WS-STR-IDX into stable node WS-CHILD-TEMP.
+EVAL-ARG-SLOT-TO-NODE.
+     IF WS-EVAL-STK-ARG-TP(WS-EVAL-STACK-PTR, WS-STR-IDX)
+          = WS-TYPE-FN
+          OR WS-EVAL-STK-ARG-TP(WS-EVAL-STACK-PTR, WS-STR-IDX)
+          = WS-TYPE-MACRO
+          OR WS-EVAL-STK-ARG-TP(WS-EVAL-STACK-PTR, WS-STR-IDX)
+          = WS-TYPE-NATIVE
+          OR WS-EVAL-STK-ARG-TP(WS-EVAL-STACK-PTR, WS-STR-IDX)
+          = WS-TYPE-LIST
+          OR WS-EVAL-STK-ARG-TP(WS-EVAL-STACK-PTR, WS-STR-IDX)
+          = WS-TYPE-VECTOR
+          OR WS-EVAL-STK-ARG-TP(WS-EVAL-STACK-PTR, WS-STR-IDX)
+          = WS-TYPE-MAP
+          OR WS-EVAL-STK-ARG-TP(WS-EVAL-STACK-PTR, WS-STR-IDX)
+          = WS-TYPE-ATOM
+          MOVE FUNCTION NUMVAL(
+               WS-EVAL-STK-ARG-VL(WS-EVAL-STACK-PTR, WS-STR-IDX)(1:4))
+               TO WS-CHILD-TEMP
+     ELSE
+          MOVE WS-NEXT-FREE TO WS-CHILD-TEMP
+          ADD 1 TO WS-NEXT-FREE
+          MOVE WS-EVAL-STK-ARG-TP(WS-EVAL-STACK-PTR, WS-STR-IDX)
+               TO WS-NODE-TYPE(WS-CHILD-TEMP)
+          MOVE WS-EVAL-STK-ARG-VL(WS-EVAL-STACK-PTR, WS-STR-IDX)
+               TO WS-NODE-VALUE(WS-CHILD-TEMP)
+          MOVE 0 TO WS-NODE-CHILD-COUNT(WS-CHILD-TEMP)
+          MOVE 0 TO WS-NODE-META(WS-CHILD-TEMP)
+     END-IF.
+
+EVAL-STORE-NODE-IN-ARG.
+     MOVE WS-NODE-TYPE(WS-CHILD-TEMP)
+          TO WS-EVAL-STK-ARG-TP(WS-EVAL-STACK-PTR, WS-STR-IDX)
+     MOVE SPACES TO WS-EVAL-STK-ARG-VL(WS-EVAL-STACK-PTR, WS-STR-IDX)
+     IF WS-NODE-TYPE(WS-CHILD-TEMP) = WS-TYPE-FN
+          OR WS-NODE-TYPE(WS-CHILD-TEMP) = WS-TYPE-MACRO
+          OR WS-NODE-TYPE(WS-CHILD-TEMP) = WS-TYPE-NATIVE
+          OR WS-NODE-TYPE(WS-CHILD-TEMP) = WS-TYPE-LIST
+          OR WS-NODE-TYPE(WS-CHILD-TEMP) = WS-TYPE-VECTOR
+          OR WS-NODE-TYPE(WS-CHILD-TEMP) = WS-TYPE-MAP
+          OR WS-NODE-TYPE(WS-CHILD-TEMP) = WS-TYPE-ATOM
+          MOVE WS-CHILD-TEMP
+               TO WS-EVAL-STK-ARG-VL(WS-EVAL-STACK-PTR, WS-STR-IDX)(1:4)
+     ELSE
+          MOVE WS-NODE-VALUE(WS-CHILD-TEMP)
+               TO WS-EVAL-STK-ARG-VL(WS-EVAL-STACK-PTR, WS-STR-IDX)
+     END-IF.
+
+EVAL-MAKE-ERROR.
+     MOVE WS-NEXT-FREE TO WS-EVAL-RESULT
+     ADD 1 TO WS-NEXT-FREE
+     MOVE WS-TYPE-ERROR TO WS-NODE-TYPE(WS-EVAL-RESULT)
+     MOVE SPACES TO WS-NODE-VALUE(WS-EVAL-RESULT)
+     MOVE FUNCTION TRIM(WS-STR-RESULT)
+          TO WS-NODE-VALUE(WS-EVAL-RESULT)
+     MOVE 0 TO WS-NODE-CHILD-COUNT(WS-EVAL-RESULT)
+     MOVE 0 TO WS-NODE-META(WS-EVAL-RESULT).
+
+EVAL-COPY-ARG-SLOT.
+     MOVE WS-EVAL-STK-ARG-TP(WS-EVAL-STACK-PTR, WS-CALL-SRC-SLOT)
+          TO WS-EVAL-STK-ARG-TP(WS-EVAL-STACK-PTR, WS-STR-IDX)
+     MOVE WS-EVAL-STK-ARG-VL(WS-EVAL-STACK-PTR, WS-CALL-SRC-SLOT)
+          TO WS-EVAL-STK-ARG-VL(WS-EVAL-STACK-PTR, WS-STR-IDX).
+
+EVAL-MAP-UPSERT.
+     MOVE 0 TO WS-CALL-DUMMY-NODE
+     PERFORM VARYING WS-ENV-IDX FROM 1 BY 2
+          UNTIL WS-ENV-IDX > WS-NODE-CHILD-COUNT(WS-EVAL-RESULT)
+               OR WS-CALL-DUMMY-NODE > 0
+          MOVE WS-NODE-CHILD(WS-EVAL-RESULT, WS-ENV-IDX)
+               TO WS-ENV-RESULT
+          IF WS-NODE-TYPE(WS-ENV-RESULT) = WS-NODE-TYPE(WS-MAP-KEY-NODE)
+               AND FUNCTION TRIM(WS-NODE-VALUE(WS-ENV-RESULT))
+                   = FUNCTION TRIM(WS-NODE-VALUE(WS-MAP-KEY-NODE))
+               MOVE WS-ENV-IDX TO WS-CALL-DUMMY-NODE
+          END-IF
+     END-PERFORM
+     IF WS-CALL-DUMMY-NODE > 0
+          ADD 1 TO WS-CALL-DUMMY-NODE
+          MOVE WS-MAP-VALUE-NODE
+               TO WS-NODE-CHILD(WS-EVAL-RESULT, WS-CALL-DUMMY-NODE)
+     ELSE
+          ADD 1 TO WS-NODE-CHILD-COUNT(WS-EVAL-RESULT)
+          MOVE WS-MAP-KEY-NODE
+               TO WS-NODE-CHILD(WS-EVAL-RESULT,
+                    WS-NODE-CHILD-COUNT(WS-EVAL-RESULT))
+          ADD 1 TO WS-NODE-CHILD-COUNT(WS-EVAL-RESULT)
+          MOVE WS-MAP-VALUE-NODE
+               TO WS-NODE-CHILD(WS-EVAL-RESULT,
+                    WS-NODE-CHILD-COUNT(WS-EVAL-RESULT))
+     END-IF.
