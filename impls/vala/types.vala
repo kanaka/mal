@@ -6,11 +6,10 @@ public errordomain Mal.Error {
     BAD_PARAMS,
     CANNOT_APPLY,
     EXCEPTION_THROWN,
-    NOT_IMPLEMENTED_IN_THIS_STEP,
 }
 
 abstract class Mal.Val : GC.Object {
-    public abstract bool truth_value();
+    public virtual bool truth_value() { return true; }
 }
 
 abstract class Mal.Hashable : Mal.Val {
@@ -28,7 +27,6 @@ class Mal.Bool : Mal.Hashable {
         hashkey = value ? "bt" : "bf";
     }
     public override bool truth_value() { return v; }
-    public override void gc_traverse(GC.Object.VisitorFunc visit) {}
 }
 
 // Mal.Listlike is a subclass of Mal.Val which includes both lists and
@@ -39,6 +37,11 @@ class Mal.Bool : Mal.Hashable {
 // make that easy, Mal.Nil also derives from Mal.Listlike.
 abstract class Mal.Listlike : Mal.ValWithMetadata {
     public abstract Mal.Iterator iter();
+    public override void gc_traverse() {
+        base.gc_traverse();
+        for (var it = iter(); it.nonempty(); it.step())
+            it.deref().visit();
+    }
 }
 
 abstract class Mal.Iterator : GLib.Object {
@@ -53,15 +56,15 @@ abstract class Mal.Iterator : GLib.Object {
 // must provide a copy() method, because with-meta has to make a copy
 // of the value with new metadata.
 abstract class Mal.ValWithMetadata : Mal.Val {
-    public Mal.Val? metadata;
+    public weak Mal.Val? metadata;
     construct {
         metadata = null;
     }
     public abstract Mal.ValWithMetadata copy();
-    public abstract void gc_traverse_m(GC.Object.VisitorFunc visit);
-    public override void gc_traverse(GC.Object.VisitorFunc visit) {
-        visit(metadata);
-        gc_traverse_m(visit);
+    public override void gc_traverse() {
+        base.gc_traverse();
+        if (metadata != null)
+            metadata.visit();
     }
 }
 
@@ -69,7 +72,6 @@ class Mal.Nil : Mal.Listlike {
     public override bool truth_value() { return false; }
     public override Mal.Iterator iter() { return new Mal.NilIterator(); }
     public override Mal.ValWithMetadata copy() { return new Mal.Nil(); }
-    public override void gc_traverse_m(GC.Object.VisitorFunc visit) {}
 }
 
 class Mal.NilIterator : Mal.Iterator {
@@ -86,23 +88,24 @@ class Mal.List : Mal.Listlike {
     }
     public List.empty() {
     }
-    public override bool truth_value() { return true; }
     public override Mal.Iterator iter() {
-        var toret = new Mal.ListIterator();
-        toret.node = vs;
-        return toret;
+        return new Mal.ListIterator(this);
     }
     public override Mal.ValWithMetadata copy() {
-        return new Mal.List(vs);
+        var result = new Mal.List.empty();
+        result.vs = vs.copy();
+        return result;
     }        
-    public override void gc_traverse_m(GC.Object.VisitorFunc visit) {
-        foreach (var v in vs)
-            visit(v);
-    }
 }
 
 class Mal.ListIterator : Mal.Iterator {
-    public unowned GLib.List<Mal.Val>? node;
+    // This reference ensures the container is collected after the iterator.
+    private Mal.List container;
+    private weak GLib.List<weak Val>? node;
+    public ListIterator(Mal.List container_) {
+        container = container_;
+        node = container_.vs;
+    }
     public override Mal.Val? deref() {
         return node == null ? null : node.data;
     }
@@ -116,28 +119,16 @@ class Mal.ListIterator : Mal.Iterator {
 class Mal.Vector : Mal.Listlike {
     struct Ref { weak Mal.Val v; }
     private Ref[] rs;
-    public Vector.from_list(GLib.List<Val> values) {
-        rs = new Ref[values.length()];
-        int i = 0;
-        foreach (var value in values) {
-            rs[i++] = { value };
-        }
-    }
     public Vector.with_size(uint size) {
         rs = new Ref[size];
     }
-    private Vector.copy_of(Vector v) {
-        rs = v.rs;
-    }
-    public override bool truth_value() { return true; }
     public override Mal.Iterator iter() {
-        var toret = new Mal.VectorIterator();
-        toret.vec = this;
-        toret.pos = 0;
-        return toret;
+        return new Mal.VectorIterator(this);
     }
     public override Mal.ValWithMetadata copy() {
-        return new Mal.Vector.copy_of(this);
+        var copied = new Vector();
+        copied.rs = rs;
+        return copied;
     }
     public uint length { get { return rs.length; } }
     public new Mal.Val @get(uint pos) {
@@ -148,15 +139,16 @@ class Mal.Vector : Mal.Listlike {
         assert(pos < rs.length);
         rs[pos].v = v;
     }
-    public override void gc_traverse_m(GC.Object.VisitorFunc visit) {
-        foreach (var r in rs)
-            visit(r.v);
-    }
 }
 
 class Mal.VectorIterator : Mal.Iterator {
-    public Mal.Vector vec;
-    public int pos;
+    // This reference ensures the container is collected after the iterator.
+    private Mal.Vector vec;
+    private int pos;
+    public VectorIterator(Mal.Vector container_) {
+        vec = container_;
+        pos = 0;
+    }
     public override Mal.Val? deref() {
         return pos >= vec.length ? null : vec[pos];
     }
@@ -172,14 +164,10 @@ class Mal.Num : Mal.Hashable {
         v = value;
         hashkey = "N" + v.to_string();
     }
-    public override bool truth_value() { return true; }
-    public override void gc_traverse(GC.Object.VisitorFunc visit) {}
 }
 
 abstract class Mal.SymBase : Mal.Hashable {
     public string v;
-    public override bool truth_value() { return true; }
-    public override void gc_traverse(GC.Object.VisitorFunc visit) {}
 }
 
 class Mal.Sym : Mal.SymBase {
@@ -202,8 +190,6 @@ class Mal.String : Mal.Hashable {
         v = value;
         hashkey = "\"" + v;
     }
-    public override bool truth_value() { return true; }
-    public override void gc_traverse(GC.Object.VisitorFunc visit) {}
 }
 
 class Mal.Hashmap : Mal.ValWithMetadata {
@@ -224,34 +210,47 @@ class Mal.Hashmap : Mal.ValWithMetadata {
             throw new Error.HASH_KEY_TYPE_ERROR("bad type as hash key");
         vs.remove(hkey);
     }
-    public override bool truth_value() { return true; }
     public override Mal.ValWithMetadata copy() {
         var toret = new Mal.Hashmap();
         toret.vs = vs;
         return toret;
     }        
-    public override void gc_traverse_m(GC.Object.VisitorFunc visit) {
+    public override void gc_traverse() {
+        base.gc_traverse();
         foreach (var key in vs.get_keys()) {
-            visit(key);
-            visit(vs[key]);
+            key.visit();
+            vs[key].visit();
         }
     }
 }
 
-abstract class Mal.BuiltinFunction : Mal.ValWithMetadata {
-    public abstract string name();
-    public abstract Mal.Val call(Mal.List args) throws Mal.Error;
-    public override bool truth_value() { return true; }
-    public override void gc_traverse_m(GC.Object.VisitorFunc visit) {}
+class Mal.BuiltinFunction : Mal.ValWithMetadata {
+    public string name;
+    public delegate Mal.Val CallFunc(Mal.Val[] args, string name) throws Mal.Error;
+    public unowned CallFunc call;
+    public BuiltinFunction(CallFunc call_, string name_) {
+        call = call_;
+        name = name_;
+    }
+    public override Mal.ValWithMetadata copy() {
+        return new BuiltinFunction(call, name);
+    }
+    public static void check_arg_count(uint expected, Mal.Val[] got, string name)
+      throws Mal.Error {
+        if (got.length != expected)
+            throw new Mal.Error.BAD_PARAMS
+                ("%s: expected %u argument(s), got: '%s'",
+                 name, expected, pr_list(got, true, " "));
+    }
 }
 
 class Mal.Function : Mal.ValWithMetadata {
     public bool is_macro;
 #if !NO_ENV
-    public weak Mal.Listlike parameters;
+    public string[] parameters;
     public weak Mal.Val body;
     public weak Mal.Env env;
-    public Function(Mal.Listlike parameters_, Mal.Val body_, Mal.Env env_) {
+    public Function(string[] parameters_, Mal.Val body_, Mal.Env env_) {
         parameters = parameters_;
         body = body_;
         env = env_;
@@ -264,16 +263,15 @@ class Mal.Function : Mal.ValWithMetadata {
         copied.is_macro = is_macro;
         return copied;
 #else
-        throw new Mal.Error.NOT_IMPLEMENTED_IN_THIS_STEP(
-            "can't copy a Mal.Function without Mal.Env existing");
+        assert(false);
+        return new Mal.Nil(); // Silent a warning
 #endif
     }
-    public override bool truth_value() { return true; }
-    public override void gc_traverse_m(GC.Object.VisitorFunc visit) {
+    public override void gc_traverse() {
+        base.gc_traverse();
 #if !NO_ENV
-        visit(parameters);
-        visit(body);
-        visit(env);
+        body.visit();
+        env.visit();
 #endif
     }
 }
@@ -281,8 +279,8 @@ class Mal.Function : Mal.ValWithMetadata {
 class Mal.Atom : Mal.Val {
     public weak Mal.Val v;
     public Atom(Mal.Val v_) { v = v_; }
-    public override bool truth_value() { return true; }
-    public override void gc_traverse(GC.Object.VisitorFunc visit) {
-        visit(v);
+    public override void gc_traverse() {
+        base.gc_traverse();
+        v.visit();
     }
 }

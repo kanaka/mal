@@ -1,54 +1,47 @@
-abstract class Mal.BuiltinFunctionDyadicArithmetic : Mal.BuiltinFunction {
-    public abstract int64 result(int64 a, int64 b);
-    public override Mal.Val call(Mal.List args) throws Mal.Error {
-        if (args.vs.length() != 2)
-            throw new Mal.Error.BAD_PARAMS("%s: expected two numbers", name());
-        unowned Mal.Num a = args.vs.nth_data(0) as Mal.Num;
-        unowned Mal.Num b = args.vs.nth_data(1) as Mal.Num;
+delegate int64 DyadicArithmetic(int64 a, int64 b);
+static Mal.Val arithmetic2(Mal.Val[] args, string name,
+                                   DyadicArithmetic result)
+  throws Mal.Error {
+        Mal.BuiltinFunction.check_arg_count(2, args, name);
+        Mal.Num a = args[0] as Mal.Num;
+        Mal.Num b = args[1] as Mal.Num;
         if (a == null || b == null)
-            throw new Mal.Error.BAD_PARAMS("%s: expected two numbers", name());
+            throw new Mal.Error.BAD_PARAMS("%s: expected two numbers", name);
         return new Mal.Num(result(a.v, b.v));
-    }
 }
 
-class Mal.BuiltinFunctionAdd : Mal.BuiltinFunctionDyadicArithmetic {
-    public override Mal.ValWithMetadata copy() {
-        return new Mal.BuiltinFunctionAdd();
-    }
-    public override string name() { return "+"; }
-    public override int64 result(int64 a, int64 b) { return a+b; }
+static Mal.Val Add(Mal.Val[] args, string name) throws Mal.Error {
+    return arithmetic2(args, name, (a, b) => { return a+b; });
 }
 
-class Mal.BuiltinFunctionSub : Mal.BuiltinFunctionDyadicArithmetic {
-    public override Mal.ValWithMetadata copy() {
-        return new Mal.BuiltinFunctionSub();
-    }
-    public override string name() { return "-"; }
-    public override int64 result(int64 a, int64 b) { return a-b; }
+static Mal.Val Sub(Mal.Val[] args, string name) throws Mal.Error {
+    return arithmetic2(args, name, (a, b) => { return a-b; });
 }
 
-class Mal.BuiltinFunctionMul : Mal.BuiltinFunctionDyadicArithmetic {
-    public override Mal.ValWithMetadata copy() {
-        return new Mal.BuiltinFunctionMul();
-    }
-    public override string name() { return "*"; }
-    public override int64 result(int64 a, int64 b) { return a*b; }
+static Mal.Val Mul(Mal.Val[] args, string name) throws Mal.Error {
+    return arithmetic2(args, name, (a, b) => { return a*b; });
 }
 
-class Mal.BuiltinFunctionDiv : Mal.BuiltinFunctionDyadicArithmetic {
-    public override Mal.ValWithMetadata copy() {
-        return new Mal.BuiltinFunctionDiv();
-    }
-    public override string name() { return "/"; }
-    public override int64 result(int64 a, int64 b) { return a/b; }
+static Mal.Val Div(Mal.Val[] args, string name) throws Mal.Error {
+    return arithmetic2(args, name, (a, b) => { return a/b; });
 }
 
 class Mal.Main : GLib.Object {
     static bool eof;
-    static Mal.Sym dbgevalsym;
 
     static construct {
         eof = false;
+    }
+
+    public static void check_args(string name, uint expected,
+                                  GLib.List<weak Mal.Val> got) throws Mal.Error {
+        if (got.length() != expected) {
+            string s = "";
+            foreach (var x in got)
+                s += " " + pr_str(x, true);
+            throw new Mal.Error.BAD_PARAMS("%s: expected %u argument(s), got:%s",
+                                           name, expected, s);
+        }
     }
 
     public static Mal.Val? READ() {
@@ -71,117 +64,102 @@ class Mal.Main : GLib.Object {
     }
 
     private static Mal.Val define_eval(Mal.Val key, Mal.Val value,
-                                       Mal.Env env)
+                                       Mal.Env env,
+                                       string context)
     throws Mal.Error {
-        var rootk = new GC.Root(key); (void)rootk;
-        var roote = new GC.Root(env); (void)roote;
         var symkey = key as Mal.Sym;
         if (symkey == null)
             throw new Mal.Error.BAD_PARAMS(
-                "let*: expected a symbol to define");
+                "%s: expected a symbol to define", context);
         var val = EVAL(value, env);
-        env.set(symkey, val);
+        env.set(symkey.v, val);
         return val;
     }
 
     public static Mal.Val EVAL(Mal.Val ast, Mal.Env env)
     throws Mal.Error {
-        var ast_root = new GC.Root(ast); (void)ast_root;
-        var env_root = new GC.Root(env); (void)env_root;
-        GC.Core.maybe_collect();
 
-        if (dbgevalsym == null)
-            dbgevalsym = new Mal.Sym("DEBUG-EVAL");
-        var dbgeval = env.get(dbgevalsym);
-        if (dbgeval != null && dbgeval.truth_value())
-            stdout.printf("EVAL: %s\n", pr_str(ast));
+            GC.Core.maybe_collect();
 
-        if (ast is Mal.Sym) {
+            var dbgeval = env.get("DEBUG-EVAL");
+            if (dbgeval != null && dbgeval.truth_value())
+                stdout.printf("EVAL: %s\n", pr_str(ast));
+
             var key = ast as Mal.Sym;
-            var val = env.get(key);
-            if (val == null)
-                throw new Error.ENV_LOOKUP_FAILED("'%s' not found", key.v);
-            return val;
-        }
-        if (ast is Mal.Vector) {
+            if (key != null) {
+                var val = env.get(key.v);
+                if (val == null)
+                    throw new Error.ENV_LOOKUP_FAILED("'%s' not found", key.v);
+                return val;
+            }
             var vec = ast as Mal.Vector;
-            var result = new Mal.Vector.with_size(vec.length);
-            var root = new GC.Root(result); (void)root;
-            for (var i = 0; i < vec.length; i++)
-                result[i] = EVAL(vec[i], env);
-            return result;
-        }
-        if (ast is Mal.Hashmap) {
-            var result = new Mal.Hashmap();
-            var root = new GC.Root(result); (void)root;
-            var map = (ast as Mal.Hashmap).vs;
-            foreach (var key in map.get_keys())
-                result.insert(key, EVAL(map[key], env));
-            return result;
-        }
-        if (ast is Mal.List) {
-            unowned GLib.List<Mal.Val> list = (ast as Mal.List).vs;
-            if (list.first() == null)
-                return ast;
+            if (vec != null) {
+                var result = new Mal.Vector.with_size(vec.length);
+                for (var i = 0; i < vec.length; i++)
+                    result[i] = EVAL(vec[i], env);
+                return result;
+            }
+            var ast_as_map = ast as Mal.Hashmap;
+            if (ast_as_map != null) {
+                var result = new Mal.Hashmap();
+                var map = ast_as_map.vs;
+                foreach (var k in map.get_keys())
+                    result.insert(k, EVAL(map[k], env));
+                return result;
+            }
+            var ast_as_list = ast as Mal.List;
+            if (ast_as_list != null) {
+                unowned var list = ast_as_list.vs;
+                if (list == null)
+                    return ast;
 
-            var first = list.first().data;
-            if (first is Mal.Sym) {
+                var first = list.data;
+                list = list.next;
+
                 var sym = first as Mal.Sym;
-                switch (sym.v) {
-                case "def!":
-                    if (list.length() != 3)
-                        throw new Mal.Error.BAD_PARAMS(
-                            "def!: expected two values");
-                    return define_eval(list.next.data, list.next.next.data,
-                                       env);
-                case "let*":
-                    if (list.length() != 3)
-                        throw new Mal.Error.BAD_PARAMS(
-                            "let*: expected two values");
-                    var defns = list.nth(1).data;
-                    var newenv = new Mal.Env.within(env);
+                if (sym != null) {
+                    switch (sym.v) {
+                    case "def!":
+                        check_args("def!", 2, list);
+                        return define_eval(list.data, list.next.data, env, "def!");
+                    case "let*":
+                        check_args("let*", 2, list);
+                        var defns = list.data as Mal.Listlike;
+                        var let_env = new Mal.Env.within(env);
 
-                    if (defns is Mal.List) {
-                        for (unowned GLib.List<Mal.Val> iter =
-                                 (defns as Mal.List).vs;
-                             iter != null; iter = iter.next.next) {
-                            if (iter.next == null)
-                                throw new Mal.Error.BAD_PARAMS(
-                                    "let*: expected an even-length list" +
-                                    " of definitions");
-                            define_eval(iter.data, iter.next.data, newenv);
-                        }
-                    } else if (defns is Mal.Vector) {
-                        var vec = defns as Mal.Vector;
-                        if (vec.length % 2 != 0)
+                        if (defns != null) {
+                            for (var i = defns.iter(); i.nonempty(); i.step()) {
+                                var k = i.deref();
+                                if (i.step().empty())
+                                    throw new Mal.Error.BAD_PARAMS(
+                                        "let*: expected an even-length list" +
+                                        " of definitions");
+                                define_eval(k, i.deref(), let_env, "let*");
+                            }
+                        } else {
                             throw new Mal.Error.BAD_PARAMS(
-                                "let*: expected an even-length vector" +
-                                " of definitions");
-                        for (var i = 0; i < vec.length; i += 2)
-                            define_eval(vec[i], vec[i+1], newenv);
-                    } else {
-                        throw new Mal.Error.BAD_PARAMS(
-                            "let*: expected a list or vector of definitions");
+                                "let*: expected a list or vector of definitions");
+                        }
+                        return EVAL(list.next.data, let_env);
                     }
-                    return EVAL(list.nth(2).data, newenv);
                 }
-            }
 
-            Mal.Val firstdata = EVAL(list.first().data, env);
-            var newlist = new Mal.List.empty();
-            var root = new GC.Root(newlist); (void)root;
-            for (var iter = (ast as Mal.Listlike).iter().step(); iter.nonempty(); iter.step())
-                newlist.vs.append(EVAL(iter.deref(), env));
+                Mal.Val firstdata = EVAL(first, env);
+                var newlist = new Mal.Val[list.length()];
 
-            if (firstdata is Mal.BuiltinFunction) {
-                return (firstdata as Mal.BuiltinFunction).call(newlist);
+                var bf = firstdata as Mal.BuiltinFunction;
+                if (bf != null) {
+                    uint i = 0;
+                    foreach (var x in list)
+                        newlist[i++] = EVAL(x, env);
+                    return bf.call(newlist, bf.name);
+                } else {
+                    throw new Mal.Error.CANNOT_APPLY(
+                        "bad value at start of list");
+                }
             } else {
-                throw new Mal.Error.CANNOT_APPLY(
-                    "bad value at start of list");
+                return ast;
             }
-        } else {
-            return ast;
-        }
     }
 
     public static void PRINT(Mal.Val value) {
@@ -198,20 +176,28 @@ class Mal.Main : GLib.Object {
 
     public static int main(string[] args) {
         var env = new Mal.Env();
-        var root = new GC.Root(env); (void)root;
 
-        env.set(new Mal.Sym("+"), new BuiltinFunctionAdd());
-        env.set(new Mal.Sym("-"), new BuiltinFunctionSub());
-        env.set(new Mal.Sym("*"), new BuiltinFunctionMul());
-        env.set(new Mal.Sym("/"), new BuiltinFunctionDiv());
+        env.set("+", new BuiltinFunction(Add, "+"));
+        env.set("-", new BuiltinFunction(Sub, "-"));
+        env.set("*", new BuiltinFunction(Mul, "*"));
+        env.set("/", new BuiltinFunction(Div, "/"));
 
         while (!eof) {
             try {
                 rep(env);
             } catch (Mal.Error err) {
-                GLib.stderr.printf("%s\n", err.message);
+                GLib.stderr.printf(
+                    "uncaught exception: %s\n",
+                    err.message);
             }
         }
+
+#if GC_STATS
+        stdout.printf("The final object count should be 0\n.");
+        env = null;
+        GC.Core.collect();
+#endif
+
         return 0;
     }
 }

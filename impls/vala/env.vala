@@ -1,10 +1,10 @@
 class Mal.Env : GC.Object {
-    private GLib.HashTable<weak Mal.Sym, weak Mal.Val> data;
-    weak Mal.Env? outer;
+    private GLib.HashTable<string, weak Mal.Val> data;
+    private weak Mal.Env? outer;
 
     construct {
-        data = new GLib.HashTable<weak Mal.Sym, weak Mal.Val>(
-            Mal.Hashable.hash, Mal.Hashable.equal);
+        data = new GLib.HashTable<string, weak Mal.Val>(
+            str_hash, str_equal);
     }
 
     public Env.within(Mal.Env outer_) {
@@ -15,51 +15,47 @@ class Mal.Env : GC.Object {
         outer = null;
     }
 
-    public override void gc_traverse(GC.Object.VisitorFunc visit) {
-        visit(outer);
-        foreach (var key in data.get_keys()) {
-            visit(key);
-            visit(data[key]);
-        }
+    public override void gc_traverse() {
+        base.gc_traverse();
+        if (outer != null)
+            outer.visit();
+        foreach (var v in data.get_values())
+            v.visit();
     }
 
-    public Env.funcall(Mal.Env outer_, Mal.Listlike binds, Mal.List exprs)
+    public Env.funcall(Mal.Env outer_, string[] binds, Mal.Val[] exprs)
     throws Mal.Error {
         outer = outer_;
-        var binditer = binds.iter();
-        unowned GLib.List<Mal.Val> exprlist = exprs.vs;
 
-        while (binditer.nonempty()) {
-            var paramsym = binditer.deref() as Mal.Sym;
-            if (paramsym.v == "&") {
-                binditer.step();
-                var rest = binditer.deref();
-                binditer.step();
-                if (rest == null || binditer.nonempty())
-                    throw new Mal.Error.BAD_PARAMS(
-                        "expected exactly one parameter name after &");
-                set(rest as Mal.Sym, new Mal.List(exprlist.copy()));
-                return;
-            } else {
-                if (exprlist == null)
-                    throw new Mal.Error.BAD_PARAMS(
-                        "too few arguments for function");
-                set(paramsym, exprlist.data);
-                binditer.step();
-                exprlist = exprlist.next;
-            }
+        if (2 <= binds.length && binds[binds.length - 2] == "&") {
+            if (exprs.length < binds.length - 2)
+                throw new Mal.Error.BAD_PARAMS(
+                    "fn* function call: expected at least %u arguments, got: %s",
+                    binds.length - 2, pr_list(exprs, true, " "));
+            for (uint i = 0; i < binds.length - 2; ++i)
+                set(binds[i], exprs[i]);
+            var rest_expr = new Mal.List.empty();
+            for (uint i = binds.length - 2; i < exprs.length; ++i)
+                rest_expr.vs.append(exprs[i]);
+            set(binds[binds.length - 1], rest_expr);
         }
-        if (exprlist != null)
-            throw new Mal.Error.BAD_PARAMS("too many arguments for function");
+        else {
+            if (exprs.length != binds.length)
+                throw new Mal.Error.BAD_PARAMS(
+                    "fn* function call: expected %u argument(s), got: %s",
+                    binds.length, pr_list(exprs, true, " "));
+            for (uint i = 0; i < binds.length; ++i)
+                set(binds[i], exprs[i]);
+        }
     }
 
     // Use the 'new' keyword to silence warnings about 'set' and 'get'
     // already having meanings that we're overwriting
-    public new void set(Mal.Sym key, Mal.Val f) {
+    public new void set(string key, Mal.Val f) {
         data[key] = f;
     }
 
-    public new Mal.Val? get(Mal.Sym key) {
+    public new Mal.Val? get(string key) {
         if (key in data)
             return data[key];
         if (outer == null)
