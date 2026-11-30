@@ -327,7 +327,7 @@ expression support.
   of all the tokens (strings) in it. The following regular expression
   (PCRE) will match all mal tokens.
 ```
-[\s,]*(~@|[\[\]{}()'`~^@]|"(?:\\.|[^\\"])*"?|;.*|[^\s\[\]{}('"`,;)]*)
+[\s,]*(~@|[\[\]{}()'`~^@]|"(?:\\.|[^\\"])*"?|;.*|[^\s\[\]{}('"`,;)]+)
 ```
 * For each match captured within the parenthesis starting at char 6 of the
   regular expression a new token will be created.
@@ -348,9 +348,15 @@ expression support.
 
   * `;.*`: Captures any sequence of characters starting with `;` (tokenized).
 
-  * ```[^\s\[\]{}('"`,;)]*```: Captures a sequence of zero or more non special
+  * ```[^\s\[\]{}('"`,;)]+```: Captures a sequence of one or more non special
     characters (e.g. symbols, numbers, "true", "false", and "nil") and is sort
     of the inverse of the one above that captures special characters (tokenized).
+
+    NOTE: Some simplistic regular expression engines may not support the `+`
+    (match one or more) operator. If your language's regular expression engine
+    is one such implementation, then you may need to substitute the `+` for `*`
+    (match zero or more) and filter out empty tokens from the input stream
+    manually.
 
 * Add the function `read_form` to `reader.qx`. This function
   will peek at the first token in the Reader object and switch on the
