@@ -5,7 +5,6 @@ from re import Match
 from checks import as_map_key, key_vals
 from mal_types import (
     Boolean,
-    Error,
     Form,
     Keyword,
     List,
@@ -88,7 +87,7 @@ def unescape(match: Match[str]) -> str:
 def string(_: Lexer, tok: Match[str]) -> Form:
     start, end = tok.span()
     if end - start == 1:
-        raise Error("read: unbalanced string delimiter" + context(tok))
+        raise ValueError("read: unbalanced string delimiter" + context(tok))
     return String(re.sub(r"\\.", unescape, tok.string[start + 1 : end - 1]))
 
 
@@ -135,7 +134,7 @@ def with_meta(lexer: Lexer, tok: Match[str]) -> Form:
 
 @token("[])}]")
 def list_end(_: Lexer, tok: Match[str]) -> Form:
-    raise Error("read: unbalanced list/vector/map terminator" + context(tok))
+    raise ValueError("read: unbalanced list/vector/map terminator" + context(tok))
 
 
 @token(r"-?\d+")
@@ -172,15 +171,15 @@ def read_form(lexer: Lexer, pos: Match[str] | None) -> Form:
         assert tok.lastgroup in globals(), f"{lexer} {tok}"
         return globals()[tok.lastgroup](lexer, tok)
     if pos:
-        raise Error("read: unbalanced form, started" + context(pos))
-    raise Error("read: the whole input was empty")
+        raise ValueError("read: unbalanced form, started" + context(pos))
+    raise ValueError("read: the whole input was empty")
 
 
 def read(source: str) -> Form:
     lexer = Lexer(source)
     result = read_form(lexer, None)
     if tok := lexer.peek():
-        raise Error("read: trailing items after the form" + context(tok))
+        raise ValueError("read: trailing items after the form" + context(tok))
     return result
 
 

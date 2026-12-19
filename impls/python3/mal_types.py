@@ -172,13 +172,8 @@ Form = (
 )
 
 
-class Error(Exception):
-    """Local exceptions, as recommended by pylint."""
-
-
-@dataclasses.dataclass(frozen=True, slots=True)
 class ThrownException(Exception):
-    form: Form
+    "The argument is a Form."
 
 
 def pr_seq(args: Iterable[Form], readably: bool = True, sep: str = " ") -> str:

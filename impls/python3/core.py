@@ -12,7 +12,6 @@ from checks import as_map_key, key_vals
 from mal_types import (
     Atom,
     Boolean,
-    Error,
     Fn,
     Form,
     Keyword,
@@ -39,18 +38,7 @@ def built_in(name: str) -> Callable[[PythonCall], None]:
     def decorate(old_f: PythonCall) -> None:
 
         def new_f(args: Sequence[Form]) -> Form:
-            try:
-                return old_f(args)
-            except Error as exc:
-                if hasattr(exc, "add_note"):
-                    exc.add_note(
-                        "The "
-                        + name
-                        + " core function received ["
-                        + pr_seq(args)
-                        + " ] as arguments."
-                    )
-                raise
+            return old_f(args)
 
         ns[name] = Fn(new_f)
 
@@ -64,7 +52,7 @@ def equality(value: Form) -> PythonCall:
             case [form]:
                 return Boolean(form == value)
             case _:
-                raise Error("bad arguments")
+                raise TypeError("bad arguments")
 
     return new_f
 
@@ -81,7 +69,7 @@ def membership(*classes: type) -> PythonCall:
             case [form]:
                 return Boolean(isinstance(form, classes))
             case _:
-                raise Error("bad arguments")
+                raise TypeError("bad arguments")
 
     return new_f
 
@@ -106,7 +94,7 @@ def arithmetic(old_f: Callable[[int, int], int]) -> PythonCall:
             case [Number() as left, Number() as right]:
                 return Number(old_f(left, right))
             case _:
-                raise Error("bad arguments")
+                raise TypeError("bad arguments")
 
     return new_f
 
@@ -124,7 +112,7 @@ def comparison(old_f: Callable[[int, int], bool]) -> PythonCall:
             case [Number() as left, Number() as right]:
                 return Boolean(old_f(left, right))
             case _:
-                raise Error("bad arguments")
+                raise TypeError("bad arguments")
 
     return new_f
 
@@ -141,7 +129,7 @@ def _(args: Sequence[Form]) -> Form:
         case [left, right]:
             return Boolean(left == right)
         case _:
-            raise Error("bad arguments")
+            raise TypeError("bad arguments")
 
 
 built_in("list")(List)
@@ -171,7 +159,7 @@ def _(args: Sequence[Form]) -> Form:
         case [List() | Vector() as seq]:
             return Boolean(not seq)
         case _:
-            raise Error("bad arguments")
+            raise TypeError("bad arguments")
 
 
 @built_in("count")
@@ -182,7 +170,7 @@ def _(args: Sequence[Form]) -> Form:
         case [Nil()]:
             return Number(0)
         case _:
-            raise Error("bad arguments")
+            raise TypeError("bad arguments")
 
 
 @built_in("read-string")
@@ -191,7 +179,7 @@ def _(args: Sequence[Form]) -> Form:
         case [String(line)]:
             return reader.read(line)
         case _:
-            raise Error("bad arguments")
+            raise TypeError("bad arguments")
 
 
 @built_in("slurp")
@@ -201,7 +189,7 @@ def _(args: Sequence[Form]) -> Form:
             with open(file_name, "r", encoding="utf-8") as the_file:
                 return String(the_file.read())
         case _:
-            raise Error("bad arguments")
+            raise TypeError("bad arguments")
 
 
 @built_in("str")
@@ -215,7 +203,7 @@ def _(args: Sequence[Form]) -> Form:
         case [form]:
             return Atom(form)
         case _:
-            raise Error("bad arguments")
+            raise TypeError("bad arguments")
 
 
 @built_in("deref")
@@ -224,7 +212,7 @@ def _(args: Sequence[Form]) -> Form:
         case [Atom(val)]:
             return val
         case _:
-            raise Error("bad arguments")
+            raise TypeError("bad arguments")
 
 
 @built_in("reset!")
@@ -234,7 +222,7 @@ def _(args: Sequence[Form]) -> Form:
             atm.val = form
             return form
         case _:
-            raise Error("bad arguments")
+            raise TypeError("bad arguments")
 
 
 @built_in("vec")
@@ -245,7 +233,7 @@ def _(args: Sequence[Form]) -> Form:
         case [Vector() as seq]:
             return seq
         case _:
-            raise Error("bad arguments")
+            raise TypeError("bad arguments")
 
 
 @built_in("cons")
@@ -254,7 +242,7 @@ def _(args: Sequence[Form]) -> Form:
         case [head, List() | Vector() as tail]:
             return List((head, *tail))
         case _:
-            raise Error("bad arguments")
+            raise TypeError("bad arguments")
 
 
 def cast_sequence(arg: Form) -> List | Vector:
@@ -262,7 +250,7 @@ def cast_sequence(arg: Form) -> List | Vector:
         case List() | Vector():
             return arg
         case _:
-            raise Error(f"{arg} is not a sequence")
+            raise TypeError(f"{arg} is not a sequence")
 
 
 @built_in("concat")
@@ -275,11 +263,11 @@ def _(args: Sequence[Form]) -> Form:
     match args:
         case [List() | Vector() as seq, Number() as idx]:
             # Python would accept index = -1.
-            if 0 <= idx < len(seq):
-                return seq[idx]
-            raise Error(f"index {idx} not in range of {seq}")
+            if idx < 0:
+                raise IndexError("tuple index out of in range")
+            return seq[idx]
         case _:
-            raise Error("bad arguments")
+            raise TypeError("bad arguments")
 
 
 @built_in("apply")
@@ -288,7 +276,7 @@ def _(args: Sequence[Form]) -> Form:
         case [Fn(call) | Macro(call), *some, List() | Vector() as more]:
             return call((*some, *more))
         case _:
-            raise Error("bad arguments")
+            raise TypeError("bad arguments")
 
 
 @built_in("map")
@@ -297,7 +285,7 @@ def _(args: Sequence[Form]) -> Form:
         case [Fn(call), List() | Vector() as seq]:
             return List(call((x,)) for x in seq)
         case _:
-            raise Error("bad arguments")
+            raise TypeError("bad arguments")
 
 
 @built_in("throw")
@@ -306,7 +294,7 @@ def _(args: Sequence[Form]) -> Form:
         case [form]:
             raise ThrownException(form)
         case _:
-            raise Error("bad arguments")
+            raise TypeError("bad arguments")
 
 
 @built_in("keyword")
@@ -317,7 +305,7 @@ def _(args: Sequence[Form]) -> Form:
         case [Keyword() as keyword]:
             return keyword
         case _:
-            raise Error("bad arguments")
+            raise TypeError("bad arguments")
 
 
 @built_in("symbol")
@@ -328,7 +316,7 @@ def _(args: Sequence[Form]) -> Form:
         case [Symbol() as symbol]:
             return symbol
         case _:
-            raise Error("bad arguments")
+            raise TypeError("bad arguments")
 
 
 @built_in("readline")
@@ -340,13 +328,13 @@ def _(args: Sequence[Form]) -> Form:
             except EOFError:
                 return Nil.NIL
         case _:
-            raise Error("bad arguments")
+            raise TypeError("bad arguments")
 
 
 @built_in("time-ms")
 def _(args: Sequence[Form]) -> Form:
     if args:
-        raise Error("bad arguments")
+        raise TypeError("bad arguments")
     return Number(time.time() * 1000.0)
 
 
@@ -356,7 +344,7 @@ def _(args: Sequence[Form]) -> Form:
         case [Fn() | List() | Vector() | Map() as form]:
             return form.meta
         case _:
-            raise Error("bad arguments")
+            raise TypeError("bad arguments")
 
 
 @built_in("with-meta")
@@ -372,7 +360,7 @@ def _(args: Sequence[Form]) -> Form:
         case [Fn() as container, meta]:
             return dataclasses.replace(container, meta=meta)
         case _:
-            raise Error("bad arguments")
+            raise TypeError("bad arguments")
 
 
 @built_in("seq")
@@ -387,7 +375,7 @@ def _(args: Sequence[Form]) -> Form:
         case [Nil()]:
             return Nil.NIL
         case _:
-            raise Error("bad arguments")
+            raise TypeError("bad arguments")
 
 
 @built_in("conj")
@@ -398,7 +386,7 @@ def conj(args: Sequence[Form]) -> Form:
         case [List() as seq, *forms]:
             return List((*reversed(forms), *seq))
         case _:
-            raise Error("bad arguments")
+            raise TypeError("bad arguments")
 
 
 @built_in("get")
@@ -409,7 +397,7 @@ def _(args: Sequence[Form]) -> Form:
         case [Nil(), Keyword() | String()]:
             return Nil.NIL
         case _:
-            raise Error("bad arguments")
+            raise TypeError("bad arguments")
 
 
 @built_in("first")
@@ -420,7 +408,7 @@ def _(args: Sequence[Form]) -> Form:
         case [Nil()]:
             return Nil.NIL
         case _:
-            raise Error("bad arguments")
+            raise TypeError("bad arguments")
 
 
 @built_in("rest")
@@ -431,7 +419,7 @@ def _(args: Sequence[Form]) -> Form:
         case [Nil()]:
             return List()
         case _:
-            raise Error("bad arguments")
+            raise TypeError("bad arguments")
 
 
 @built_in("hash-map")
@@ -445,7 +433,7 @@ def _(args: Sequence[Form]) -> Form:
         case [Map() as mapping, *binds]:
             return Map(itertools.chain(mapping.items(), key_vals(as_map_key, binds)))
         case _:
-            raise Error("bad arguments")
+            raise TypeError("bad arguments")
 
 
 @built_in("contains?")
@@ -454,7 +442,7 @@ def _(args: Sequence[Form]) -> Form:
         case [Map() as mapping, Keyword() | String() as key]:
             return Boolean(key in mapping)
         case _:
-            raise Error("bad arguments")
+            raise TypeError("bad arguments")
 
 
 @built_in("keys")
@@ -463,7 +451,7 @@ def _(args: Sequence[Form]) -> Form:
         case [Map() as mapping]:
             return List(mapping.keys())
         case _:
-            raise Error("bad arguments")
+            raise TypeError("bad arguments")
 
 
 @built_in("vals")
@@ -472,7 +460,7 @@ def _(args: Sequence[Form]) -> Form:
         case [Map() as mapping]:
             return List(mapping.values())
         case _:
-            raise Error("bad arguments")
+            raise TypeError("bad arguments")
 
 
 @built_in("dissoc")
@@ -482,12 +470,12 @@ def _(args: Sequence[Form]) -> Form:
             result = Map(mapping)
             for key in keys:
                 if not isinstance(key, (Keyword, String)):
-                    raise Error(f"{key} is not a valid map key")
+                    raise TypeError(f"{key} is not a valid map key")
                 if key in result:
                     del result[key]
             return result
         case _:
-            raise Error("bad arguments")
+            raise TypeError("bad arguments")
 
 
 @built_in("swap!")
@@ -498,7 +486,7 @@ def _(args: Sequence[Form]) -> Form:
             atm.val = new
             return new
         case _:
-            raise Error("bad arguments")
+            raise TypeError("bad arguments")
 
 
 @built_in("py!*")
@@ -509,7 +497,7 @@ def _(args: Sequence[Form]) -> Form:
             exec(compile(python_statement, "", "single"), globals())
             return Nil.NIL
         case _:
-            raise Error("bad arguments")
+            raise TypeError("bad arguments")
 
 
 def py2mal(obj: typing.Any) -> Form:
@@ -529,11 +517,11 @@ def py2mal(obj: typing.Any) -> Form:
             for py_key, py_val in obj.items():
                 key = py2mal(py_key)
                 if not isinstance(key, (Keyword, String)):
-                    raise Error(f"{key} is not a valid map key")
+                    raise TypeError(f"{key} is not a valid map key")
                 result[key] = py2mal(py_val)
             return Map()
         case _:
-            raise Error(f"failed to translate {obj}")
+            raise ValueError(f"failed to translate {obj}")
 
 
 @built_in("py*")
@@ -543,4 +531,4 @@ def _(args: Sequence[Form]) -> Form:
             # pylint: disable-next=eval-used
             return py2mal(eval(python_expression))
         case _:
-            raise Error("bad arguments")
+            raise TypeError("bad arguments")

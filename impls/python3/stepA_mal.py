@@ -15,7 +15,6 @@ from checks import as_symbol, key_vals
 from env import Env
 from mal_types import (
     Boolean,
-    Error,
     Fn,
     Form,
     List,
@@ -41,7 +40,7 @@ def eval_def(args: Sequence[Form], env: Env) -> SpecialResult:
             env[key] = value
             return value, None
         case _:
-            raise Error("def!: bad arguments: " + pr_seq(args))
+            raise TypeError("def!: bad arguments: " + pr_seq(args))
 
 
 def eval_let(args: Sequence[Form], env: Env) -> SpecialResult:
@@ -52,7 +51,7 @@ def eval_let(args: Sequence[Form], env: Env) -> SpecialResult:
                 let_env[key] = eval_(value, let_env)
             return form, let_env
         case _:
-            raise Error("let*: bad arguments: " + pr_seq(args))
+            raise TypeError("let*: bad arguments: " + pr_seq(args))
 
 
 def eval_do(args: Sequence[Form], env: Env) -> SpecialResult:
@@ -62,7 +61,7 @@ def eval_do(args: Sequence[Form], env: Env) -> SpecialResult:
                 eval_(form, env)
             return last, env
         case _:
-            raise Error("do: no argument")
+            raise TypeError("do: no argument")
 
 
 def eval_if(args: Sequence[Form], env: Env) -> SpecialResult:
@@ -72,7 +71,7 @@ def eval_if(args: Sequence[Form], env: Env) -> SpecialResult:
                 return args[2], env
             return Nil.NIL, None
         return args[1], env
-    raise Error("if: bad argument count: " + pr_seq(args))
+    raise TypeError("if: bad argument count: " + pr_seq(args))
 
 
 def eval_fn(args: Sequence[Form], env: Env) -> SpecialResult:
@@ -82,7 +81,7 @@ def eval_fn(args: Sequence[Form], env: Env) -> SpecialResult:
             parms = []
             for parm in forms:
                 if not isinstance(parm, Symbol):
-                    raise Error(f"fn*: {parm} is not a symbol")
+                    raise TypeError(f"fn*: {parm} is not a symbol")
                 parms.append(parm)
 
             def fenv(f_args: Sequence[Form]) -> Env:
@@ -93,7 +92,7 @@ def eval_fn(args: Sequence[Form], env: Env) -> SpecialResult:
 
             return Fn(call, TCOEnv(body, fenv)), None
         case _:
-            raise Error("fn*: bad arguments: " + pr_seq(args))
+            raise TypeError("fn*: bad arguments: " + pr_seq(args))
 
 
 def eval_quote(args: Sequence[Form], _env: Env) -> SpecialResult:
@@ -101,7 +100,7 @@ def eval_quote(args: Sequence[Form], _env: Env) -> SpecialResult:
         case [form]:
             return form, None
         case _:
-            raise Error("quote: bad arguments: " + pr_seq(args))
+            raise TypeError("quote: bad arguments: " + pr_seq(args))
 
 
 def qq_loop(acc: List, elt: Form) -> List:
@@ -109,7 +108,7 @@ def qq_loop(acc: List, elt: Form) -> List:
         case List([Symbol("splice-unquote"), form]):
             return List((Symbol("concat"), form, acc))
         case List([Symbol("splice-unquote"), *args]):
-            raise Error("splice-unquote: bad arguments: " + pr_seq(args))
+            raise TypeError("splice-unquote: bad arguments: " + pr_seq(args))
         case _:
             return List((Symbol("cons"), quasiquote(elt), acc))
 
@@ -127,7 +126,7 @@ def quasiquote(ast: Form) -> Form:
         case List([Symbol("unquote"), form]):
             return form
         case List([Symbol("unquote"), *args]):
-            raise Error("unquote: bad arguments: " + pr_seq(args))
+            raise TypeError("unquote: bad arguments: " + pr_seq(args))
         case List():
             return qq_foldr(ast)
         case _:
@@ -139,7 +138,7 @@ def eval_quasiquote(args: Sequence[Form], env: Env) -> SpecialResult:
         case [form]:
             return quasiquote(form), env
         case _:
-            raise Error("quasiquote: bad arguments: " + pr_seq(args))
+            raise TypeError("quasiquote: bad arguments: " + pr_seq(args))
 
 
 def eval_defmacro(args: Sequence[Form], env: Env) -> SpecialResult:
@@ -147,12 +146,12 @@ def eval_defmacro(args: Sequence[Form], env: Env) -> SpecialResult:
         case [Symbol() as key, form]:
             fun = eval_(form, env)
             if not isinstance(fun, Fn):
-                raise Error(f"defmacro!: {fun} is not a function")
+                raise TypeError(f"defmacro!: {fun} is not a function")
             macro = Macro(fun.call)
             env[key] = macro
             return macro, None
         case _:
-            raise Error("defmacro!: bad arguments: " + pr_seq(args))
+            raise TypeError("defmacro!: bad arguments: " + pr_seq(args))
 
 
 def eval_try(args: Sequence[Form], env: Env) -> SpecialResult:
@@ -163,11 +162,13 @@ def eval_try(args: Sequence[Form], env: Env) -> SpecialResult:
             try:
                 return eval_(test, env), None
             except ThrownException as exc:
-                return handler, env.new_child({key: exc.form})
-            except Error as exc:
-                return handler, env.new_child({key: String(str(exc))})
+                value = exc.args[0]
+            # pylint: disable-next=broad-exception-caught
+            except Exception as exc:
+                value = String(exc.args[0])
+            return handler, env.new_child({key: value})
         case _:
-            raise Error("try*: bad arguments: " + pr_seq(args))
+            raise TypeError("try*: bad arguments: " + pr_seq(args))
 
 
 specials = {
@@ -184,38 +185,43 @@ specials = {
 
 
 def eval_(ast: Form, env: Env) -> Form:
-    while True:
-        if env.get("DEBUG-EVAL") not in (None, Nil.NIL, Boolean.FALSE):
-            print(f"EVAL: {ast}")  # , repr(ast))
-            env.debug(max_keys=10, max_outers=3)
-        match ast:
-            case Symbol():
-                if (value := env.get(ast)) is not None:
-                    return value
-                raise Error(f"'{ast}' not found")
-            case Map():
-                return Map((k, eval_(v, env)) for k, v in ast.items())
-            case Vector():
-                return Vector(eval_(x, env) for x in ast)
-            case List([first, *args]):
-                if isinstance(first, Symbol) and (spec := specials.get(first)):
-                    ast, maybe_env = spec(args, env)
-                    if maybe_env is None:
-                        return ast
-                    env = maybe_env
-                else:
-                    match eval_(first, env):
-                        case Macro(call):
-                            ast = call(args)
-                        case Fn(tco_env=TCOEnv(body, fenv)):
-                            ast = body
-                            env = fenv(tuple(eval_(x, env) for x in args))
-                        case Fn(call):
-                            return call(tuple(eval_(x, env) for x in args))
-                        case not_fun:
-                            raise Error(f"cannot apply {not_fun}")
-            case _:
-                return ast
+    try:
+        while True:
+            if env.get("DEBUG-EVAL") not in (None, Nil.NIL, Boolean.FALSE):
+                print(f"EVAL: {ast}")  # , repr(ast))
+                env.debug(max_keys=10, max_outers=3)
+            match ast:
+                case Symbol():
+                    if (value := env.get(ast)) is not None:
+                        return value
+                    raise KeyError(f"'{ast}' not found")
+                case Map():
+                    return Map((k, eval_(v, env)) for k, v in ast.items())
+                case Vector():
+                    return Vector(eval_(x, env) for x in ast)
+                case List([first, *args]):
+                    if isinstance(first, Symbol) and (spec := specials.get(first)):
+                        ast, maybe_env = spec(args, env)
+                        if maybe_env is None:
+                            return ast
+                        env = maybe_env
+                    else:
+                        match eval_(first, env):
+                            case Macro(call):
+                                ast = call(args)
+                            case Fn(tco_env=TCOEnv(body, fenv)):
+                                ast = body
+                                env = fenv(tuple(eval_(x, env) for x in args))
+                            case Fn(call):
+                                return call(tuple(eval_(x, env) for x in args))
+                            case not_fun:
+                                raise TypeError(f"cannot apply {not_fun}")
+                case _:
+                    return ast
+    # pylint: disable-next=broad-exception-caught
+    except Exception as exc:
+        exc.add_note(f"while evaluating {ast}")
+        raise
 
 
 def rep(source: str, env: Env) -> Form:
@@ -239,7 +245,7 @@ def main() -> None:
             case [form]:
                 return eval_(form, repl_env)
             case _:
-                raise Error("bad arguments")
+                raise TypeError("bad arguments")
 
     rep("(def! not (fn* (a) (if a false true)))", repl_env)
     rep(
