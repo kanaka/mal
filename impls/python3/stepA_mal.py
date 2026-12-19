@@ -29,7 +29,7 @@ from mal_types import (
 )
 
 # Special forms return either a final result or a new TCO context.
-SpecialResult = tuple[Form, Env | None]
+SpecialResult = TCOEnv | Form
 specials = dict[str, Callable[[Sequence[Form], Env], SpecialResult]]()
 
 
@@ -49,7 +49,7 @@ def _(args: Sequence[Form], env: Env) -> SpecialResult:
         case [Symbol() as key, form]:
             value = eval_(form, env)
             env[key] = value
-            return value, None
+            return value
         case _:
             raise TypeError("def!: bad arguments")
 
@@ -72,7 +72,7 @@ def _(args: Sequence[Form], env: Env) -> SpecialResult:
         case [*forms, last]:
             for form in forms:
                 eval_(form, env)
-            return last, env
+            return TCOEnv(last, env)
         case _:
             raise TypeError("do: no argument")
 
@@ -82,9 +82,9 @@ def _(args: Sequence[Form], env: Env) -> SpecialResult:
     if 2 <= len(args) <= 3:
         if eval_(args[0], env) in (Nil.NIL, Boolean.FALSE):
             if len(args) == 3:
-                return args[2], env
-            return Nil.NIL, None
-        return args[1], env
+                return TCOEnv(args[2], env)
+            return Nil.NIL
+        return TCOEnv(args[1], env)
     raise TypeError("if: bad argument count")
 
 
@@ -99,13 +99,13 @@ def _(args: Sequence[Form], env: Env) -> SpecialResult:
                     raise TypeError(f"fn*: {parm} is not a symbol")
                 parms.append(parm)
 
-            def fenv(f_args: Sequence[Form]) -> Env:
-                return env.call_env(parms, f_args)
+            def fenv(f_args: Sequence[Form]) -> TCOEnv:
+                return TCOEnv(body, env.call_env(parms, f_args))
 
             def call(f_args: Sequence[Form]) -> Form:
-                return eval_(body, fenv(f_args))
+                return eval_(*fenv(f_args))
 
-            return Fn(call, TCOEnv(body, fenv)), None
+            return Fn(call, fenv)
         case _:
             raise TypeError("fn*: bad arguments")
 
@@ -114,7 +114,7 @@ def _(args: Sequence[Form], env: Env) -> SpecialResult:
 def _(args: Sequence[Form], _env: Env) -> SpecialResult:
     match args:
         case [form]:
-            return form, None
+            return form
         case _:
             raise TypeError("quote: bad arguments")
 
@@ -153,7 +153,7 @@ def quasiquote(ast: Form) -> Form:
 def _(args: Sequence[Form], env: Env) -> SpecialResult:
     match args:
         case [form]:
-            return quasiquote(form), env
+            return TCOEnv(quasiquote(form), env)
         case _:
             raise TypeError("quasiquote: bad arguments")
 
@@ -167,7 +167,7 @@ def _(args: Sequence[Form], env: Env) -> SpecialResult:
                 raise TypeError(f"defmacro!: {fun} is not a function")
             macro = Macro(fun.call)
             env[key] = macro
-            return macro, None
+            return macro
         case _:
             raise TypeError("defmacro!: bad arguments")
 
@@ -176,16 +176,16 @@ def _(args: Sequence[Form], env: Env) -> SpecialResult:
 def _(args: Sequence[Form], env: Env) -> SpecialResult:
     match args:
         case [test]:
-            return test, env
+            return TCOEnv(test, env)
         case [test, List([Symbol("catch*"), Symbol() as key, handler])]:
             try:
-                return eval_(test, env), None
+                return eval_(test, env)
             except ThrownException as exc:
                 value = exc.args[0]
             # pylint: disable-next=broad-exception-caught
             except Exception as exc:
                 value = String(exc.args[0])
-            return handler, env.new_child({key: value})
+            return TCOEnv(handler, env.new_child({key: value}))
         case _:
             raise TypeError("try*: bad arguments")
 
@@ -207,17 +207,17 @@ def eval_(ast: Form, env: Env) -> Form:
                     return Vector(eval_(x, env) for x in ast)
                 case List([first, *args]):
                     if isinstance(first, Symbol) and (spec := specials.get(first)):
-                        ast, maybe_env = spec(args, env)
-                        if maybe_env is None:
-                            return ast
-                        env = maybe_env
+                        match spec(args, env):
+                            case TCOEnv(ast, env):
+                                pass
+                            case final_result:
+                                return final_result
                     else:
                         match eval_(first, env):
                             case Macro(call):
                                 ast = call(args)
-                            case Fn(tco_env=TCOEnv(body, fenv)):
-                                ast = body
-                                env = fenv(tuple(eval_(x, env) for x in args))
+                            case Fn(tco_env=tco_env) if tco_env is not None:
+                                ast, env = tco_env(tuple(eval_(x, env) for x in args))
                             case Fn(call):
                                 return call(tuple(eval_(x, env) for x in args))
                             case not_fun:

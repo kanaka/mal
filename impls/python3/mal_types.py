@@ -133,13 +133,13 @@ PythonCall = Callable[[Sequence["Form"]], "Form"]
 
 class TCOEnv(typing.NamedTuple):
     body: "Form"
-    fenv: Callable[[Sequence["Form"]], "env.Env"]
+    fenv: "env.Env"
 
 
 @dataclasses.dataclass(frozen=True, slots=True)
 class Fn:
     call: PythonCall
-    tco_env: TCOEnv | None = None
+    tco_env: Callable[[Sequence["Form"]], TCOEnv] | None = None
     meta: "Form" = Nil.NIL
 
     def __str__(self, readably: bool = True) -> str:
