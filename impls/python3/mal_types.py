@@ -1,12 +1,15 @@
 # Named mal_types because 'types' is already a standard python module.
 
-import collections
 import dataclasses
 import enum
 import itertools
 import re
 import typing
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
+
+if typing.TYPE_CHECKING:
+    # Circular dependencies are forbidden at run time.
+    import env
 
 # The selected representations ensure that the Python == equality
 # matches the MAL = equality.
@@ -133,13 +136,12 @@ class Map(dict[Keyword | String, "Form"]):
             raise Error(f"odd count in map binds, no value for {form}")
 
 
-Env = collections.ChainMap[str, "Form"]
 PythonCall = Callable[[Sequence["Form"]], "Form"]
 
 
 class TCOEnv(typing.NamedTuple):
     body: "Form"
-    fenv: Callable[[Sequence["Form"]], Env]
+    fenv: Callable[[Sequence["Form"]], "env.Env"]
 
 
 @dataclasses.dataclass(frozen=True, slots=True)

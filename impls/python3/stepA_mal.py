@@ -11,10 +11,9 @@ from collections.abc import Sequence
 import core
 import mal_readline
 import reader
-from env import call_env
+from env import Env
 from mal_types import (
     Boolean,
-    Env,
     Error,
     Fn,
     Form,
@@ -91,7 +90,7 @@ def eval_fn(args: Sequence[Form], env: Env) -> SpecialResult:
                 parms.append(parm)
 
             def fenv(f_args: Sequence[Form]) -> Env:
-                return call_env(env, parms, f_args)
+                return env.call_env(parms, f_args)
 
             def call(f_args: Sequence[Form]) -> Form:
                 return eval_(body, fenv(f_args))
@@ -192,11 +191,7 @@ def eval_(ast: Form, env: Env) -> Form:
     while True:
         if env.get("DEBUG-EVAL") not in (None, Nil.NIL, Boolean.FALSE):
             print(f"EVAL: {ast}")  # , repr(ast))
-            for outer in env.maps:
-                print(
-                    "  ENV:",
-                    " ".join(f"{k}: {v}" for k, v in reversed(outer.items()))[:75],
-                )
+            env.debug(max_keys=10, max_outers=3)
         match ast:
             case Symbol():
                 if (value := env.get(ast)) is not None:
