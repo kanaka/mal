@@ -173,8 +173,8 @@ Form = (
     | Boolean
     | Fn
     | Keyword
-    | Macro
     | List
+    | Macro
     | Map
     | Nil
     | Number

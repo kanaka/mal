@@ -9,11 +9,9 @@ import traceback
 from collections.abc import Sequence
 
 import core
-
-from env import call_env
-
 import mal_readline
-
+import reader
+from env import call_env
 from mal_types import (
     Boolean,
     Env,
@@ -31,8 +29,6 @@ from mal_types import (
     Vector,
     pr_seq,
 )
-
-import reader
 
 # Special forms return either a final result or a new TCO context.
 SpecialResult = tuple[Form, Env | None]

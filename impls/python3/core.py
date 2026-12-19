@@ -1,13 +1,13 @@
 import collections.abc
 import dataclasses
 import itertools
-import time
 import operator
+import time
 import typing
 from collections.abc import Callable, Sequence
 
 import mal_readline
-
+import reader
 from mal_types import (
     Atom,
     Boolean,
@@ -27,8 +27,6 @@ from mal_types import (
     Vector,
     pr_seq,
 )
-
-import reader
 
 
 ns: dict[str, Form] = {}
