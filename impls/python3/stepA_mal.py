@@ -6,7 +6,7 @@
 import functools
 import sys
 import traceback
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 
 import core
 import mal_readline
@@ -30,9 +30,21 @@ from mal_types import (
 
 # Special forms return either a final result or a new TCO context.
 SpecialResult = tuple[Form, Env | None]
+specials = dict[str, Callable[[Sequence[Form], Env], SpecialResult]]()
 
 
-def eval_def(args: Sequence[Form], env: Env) -> SpecialResult:
+def special(
+    name: str,
+) -> Callable[[Callable[[Sequence[Form], Env], SpecialResult]], None]:
+
+    def register(f: Callable[[Sequence[Form], Env], SpecialResult]) -> None:
+        specials[name] = f
+
+    return register
+
+
+@special("def!")
+def _(args: Sequence[Form], env: Env) -> SpecialResult:
     match args:
         case [Symbol() as key, form]:
             value = eval_(form, env)
@@ -42,7 +54,8 @@ def eval_def(args: Sequence[Form], env: Env) -> SpecialResult:
             raise TypeError("def!: bad arguments")
 
 
-def eval_let(args: Sequence[Form], env: Env) -> SpecialResult:
+@special("let*")
+def _(args: Sequence[Form], env: Env) -> SpecialResult:
     match args:
         case [List() | Vector() as binds, form]:
             let_env = env.new_child()
@@ -53,7 +66,8 @@ def eval_let(args: Sequence[Form], env: Env) -> SpecialResult:
             raise TypeError("let*: bad arguments")
 
 
-def eval_do(args: Sequence[Form], env: Env) -> SpecialResult:
+@special("do")
+def _(args: Sequence[Form], env: Env) -> SpecialResult:
     match args:
         case [*forms, last]:
             for form in forms:
@@ -63,7 +77,8 @@ def eval_do(args: Sequence[Form], env: Env) -> SpecialResult:
             raise TypeError("do: no argument")
 
 
-def eval_if(args: Sequence[Form], env: Env) -> SpecialResult:
+@special("if")
+def _(args: Sequence[Form], env: Env) -> SpecialResult:
     if 2 <= len(args) <= 3:
         if eval_(args[0], env) in (Nil.NIL, Boolean.FALSE):
             if len(args) == 3:
@@ -73,7 +88,8 @@ def eval_if(args: Sequence[Form], env: Env) -> SpecialResult:
     raise TypeError("if: bad argument count")
 
 
-def eval_fn(args: Sequence[Form], env: Env) -> SpecialResult:
+@special("fn*")
+def _(args: Sequence[Form], env: Env) -> SpecialResult:
     match args:
         case [List() | Vector() as forms, body]:
             # The new structure convinces mypy.
@@ -94,7 +110,8 @@ def eval_fn(args: Sequence[Form], env: Env) -> SpecialResult:
             raise TypeError("fn*: bad arguments")
 
 
-def eval_quote(args: Sequence[Form], _env: Env) -> SpecialResult:
+@special("quote")
+def _(args: Sequence[Form], _env: Env) -> SpecialResult:
     match args:
         case [form]:
             return form, None
@@ -132,7 +149,8 @@ def quasiquote(ast: Form) -> Form:
             return ast
 
 
-def eval_quasiquote(args: Sequence[Form], env: Env) -> SpecialResult:
+@special("quasiquote")
+def _(args: Sequence[Form], env: Env) -> SpecialResult:
     match args:
         case [form]:
             return quasiquote(form), env
@@ -140,7 +158,8 @@ def eval_quasiquote(args: Sequence[Form], env: Env) -> SpecialResult:
             raise TypeError("quasiquote: bad arguments")
 
 
-def eval_defmacro(args: Sequence[Form], env: Env) -> SpecialResult:
+@special("defmacro!")
+def _(args: Sequence[Form], env: Env) -> SpecialResult:
     match args:
         case [Symbol() as key, form]:
             fun = eval_(form, env)
@@ -153,7 +172,8 @@ def eval_defmacro(args: Sequence[Form], env: Env) -> SpecialResult:
             raise TypeError("defmacro!: bad arguments")
 
 
-def eval_try(args: Sequence[Form], env: Env) -> SpecialResult:
+@special("try*")
+def _(args: Sequence[Form], env: Env) -> SpecialResult:
     match args:
         case [test]:
             return test, env
@@ -168,19 +188,6 @@ def eval_try(args: Sequence[Form], env: Env) -> SpecialResult:
             return handler, env.new_child({key: value})
         case _:
             raise TypeError("try*: bad arguments")
-
-
-specials = {
-    "def!": eval_def,
-    "let*": eval_let,
-    "do": eval_do,
-    "if": eval_if,
-    "fn*": eval_fn,
-    "quote": eval_quote,
-    "quasiquote": eval_quasiquote,
-    "defmacro!": eval_defmacro,
-    "try*": eval_try,
-}
 
 
 def eval_(ast: Form, env: Env) -> Form:
