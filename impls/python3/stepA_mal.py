@@ -218,8 +218,16 @@ def eval_(ast: Form, env: Env) -> Form:
                 return ast
 
 
-def rep(source: str, env: Env) -> str:
-    return str(eval_(reader.read(source), env))
+def rep(source: str, env: Env) -> Form:
+    """Actually, only read and eval. str() is implicit on printing.
+
+    >>> l = rep(" [ 1, 2  3 ] ", Env())
+    >>> isinstance(l, Form)
+    True
+    >>> f"{l}"
+    '[1 2 3]'
+    """
+    return eval_(reader.read(source), env)
 
 
 def main() -> None:
