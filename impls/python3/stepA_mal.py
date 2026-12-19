@@ -7,11 +7,13 @@ import functools
 import sys
 import traceback
 from collections.abc import Callable, Sequence
+from inspect import signature
+from typing import Concatenate
 
 import core
 import mal_readline
 import reader
-from checks import as_symbol, key_vals
+from checks import as_symbol, check_args, key_vals
 from env import Env
 from mal_types import (
     Boolean,
@@ -35,39 +37,39 @@ specials = dict[str, Callable[[Sequence[Form], Env], SpecialResult]]()
 
 def special(
     name: str,
-) -> Callable[[Callable[[Sequence[Form], Env], SpecialResult]], None]:
+) -> Callable[[Callable[Concatenate[Env, ...], SpecialResult]], None]:
 
-    def register(f: Callable[[Sequence[Form], Env], SpecialResult]) -> None:
-        specials[name] = f
+    def register(f: Callable[Concatenate[Env, ...], SpecialResult]) -> None:
+        sig = signature(f)
+        sig = sig.replace(parameters=tuple(sig.parameters.values())[1:])
+        checker = check_args(name, sig)
+
+        def wrapper(args: Sequence[Form], env: Env) -> SpecialResult:
+            checker(args)
+            return f(env, *args)
+
+        specials[name] = wrapper
 
     return register
 
 
 @special("def!")
-def _(args: Sequence[Form], env: Env) -> SpecialResult:
-    match args:
-        case [Symbol() as key, form]:
-            value = eval_(form, env)
-            env[key] = value
-            return value
-        case _:
-            raise TypeError("def!: bad arguments")
+def _(env: Env, key: Symbol, form: Form) -> SpecialResult:
+    value = eval_(form, env)
+    env[key] = value
+    return value
 
 
 @special("let*")
-def _(args: Sequence[Form], env: Env) -> SpecialResult:
-    match args:
-        case [List() | Vector() as binds, form]:
-            let_env = env.new_child()
-            for key, value in key_vals(as_symbol, binds):
-                let_env[key] = eval_(value, let_env)
-            return form, let_env
-        case _:
-            raise TypeError("let*: bad arguments")
+def _(env: Env, binds: List | Vector, form: Form) -> SpecialResult:
+    let_env = env.new_child()
+    for key, value in key_vals(as_symbol, binds):
+        let_env[key] = eval_(value, let_env)
+    return TCOEnv(form, let_env)
 
 
 @special("do")
-def _(args: Sequence[Form], env: Env) -> SpecialResult:
+def _(env: Env, *args: Form) -> SpecialResult:
     match args:
         case [*forms, last]:
             for form in forms:
@@ -78,53 +80,44 @@ def _(args: Sequence[Form], env: Env) -> SpecialResult:
 
 
 @special("if")
-def _(args: Sequence[Form], env: Env) -> SpecialResult:
-    if 2 <= len(args) <= 3:
-        if eval_(args[0], env) in (Nil.NIL, Boolean.FALSE):
-            if len(args) == 3:
-                return TCOEnv(args[2], env)
-            return Nil.NIL
-        return TCOEnv(args[1], env)
-    raise TypeError("if: bad argument count")
+def _(env: Env, test: Form, then: Form, optional_else: Form = Nil.NIL) -> SpecialResult:
+    if eval_(test, env) in (Nil.NIL, Boolean.FALSE):
+        return TCOEnv(optional_else, env)
+    return TCOEnv(then, env)
 
 
 @special("fn*")
-def _(args: Sequence[Form], env: Env) -> SpecialResult:
-    match args:
-        case [List() | Vector() as forms, body]:
-            # The new structure convinces mypy.
-            parms = []
-            for parm in forms:
-                if not isinstance(parm, Symbol):
-                    raise TypeError(f"fn*: {parm} is not a symbol")
-                parms.append(parm)
+def _(env: Env, parameters: List | Vector, body: Form) -> SpecialResult:
+    # inspect.Signature.bind is tempting but
+    # * require Python identifiers as parameter names
+    # * variable length arguments are returned as tuples, not List
 
-            def fenv(f_args: Sequence[Form]) -> TCOEnv:
-                return TCOEnv(body, env.call_env(parms, f_args))
+    # The new structure convinces mypy.
+    parms: tuple = parameters
+    for parm in parms:
+        if not isinstance(parm, Symbol):
+            raise TypeError(f"fn*: {parm} is not a symbol")
 
-            def call(f_args: Sequence[Form]) -> Form:
-                return eval_(*fenv(f_args))
+    def fenv(f_args: Sequence[Form]) -> TCOEnv:
+        return TCOEnv(body, env.call_env(parms, f_args))
 
-            return Fn(call, fenv)
-        case _:
-            raise TypeError("fn*: bad arguments")
+    def call(f_args: Sequence[Form]) -> Form:
+        return eval_(*fenv(f_args))
+
+    return Fn(call, fenv)
 
 
 @special("quote")
-def _(args: Sequence[Form], _env: Env) -> SpecialResult:
-    match args:
-        case [form]:
-            return form
-        case _:
-            raise TypeError("quote: bad arguments")
+def _(_env: Env, form: Form) -> SpecialResult:
+    return form
 
 
 def qq_loop(acc: List, elt: Form) -> List:
     match elt:
         case List([Symbol("splice-unquote"), form]):
             return List((Symbol("concat"), form, acc))
-        case List([Symbol("splice-unquote"), *_]):
-            raise TypeError("splice-unquote: bad arguments")
+        case List([Symbol("splice-unquote"), *args]):
+            raise TypeError(f"splice-unquote: bad arguments: {args}")
         case _:
             return List((Symbol("cons"), quasiquote(elt), acc))
 
@@ -141,8 +134,8 @@ def quasiquote(ast: Form) -> Form:
             return List((Symbol("vec"), qq_foldr(ast)))
         case List([Symbol("unquote"), form]):
             return form
-        case List([Symbol("unquote"), *_]):
-            raise TypeError("unquote: bad arguments")
+        case List([Symbol("unquote"), *args]):
+            raise TypeError(f"unquote: bad arguments: {args}")
         case List():
             return qq_foldr(ast)
         case _:
@@ -150,34 +143,26 @@ def quasiquote(ast: Form) -> Form:
 
 
 @special("quasiquote")
-def _(args: Sequence[Form], env: Env) -> SpecialResult:
-    match args:
-        case [form]:
-            return TCOEnv(quasiquote(form), env)
-        case _:
-            raise TypeError("quasiquote: bad arguments")
+def _(env: Env, form: Form) -> SpecialResult:
+    return TCOEnv(quasiquote(form), env)
 
 
 @special("defmacro!")
-def _(args: Sequence[Form], env: Env) -> SpecialResult:
-    match args:
-        case [Symbol() as key, form]:
-            fun = eval_(form, env)
-            if not isinstance(fun, Fn):
-                raise TypeError(f"defmacro!: {fun} is not a function")
-            macro = Macro(fun.call)
-            env[key] = macro
-            return macro
-        case _:
-            raise TypeError("defmacro!: bad arguments")
+def _(env: Env, key: Symbol, form: Form) -> SpecialResult:
+    fun = eval_(form, env)
+    if not isinstance(fun, Fn):
+        raise TypeError(f"defmacro!: {fun} is not a function")
+    macro = Macro(fun.call)
+    env[key] = macro
+    return macro
 
 
 @special("try*")
-def _(args: Sequence[Form], env: Env) -> SpecialResult:
-    match args:
-        case [test]:
+def _(env: Env, test: Form, optional_catch: List | None = None) -> SpecialResult:
+    match optional_catch:
+        case None:
             return TCOEnv(test, env)
-        case [test, List([Symbol("catch*"), Symbol() as key, handler])]:
+        case List([Symbol("catch*"), Symbol() as key, handler]):
             try:
                 return eval_(test, env)
             except ThrownException as exc:
@@ -187,7 +172,7 @@ def _(args: Sequence[Form], env: Env) -> SpecialResult:
                 value = String(exc.args[0])
             return TCOEnv(handler, env.new_child({key: value}))
         case _:
-            raise TypeError("try*: bad arguments")
+            raise TypeError(f"try*: bad catch list: {optional_catch}")
 
 
 def eval_(ast: Form, env: Env) -> Form:
@@ -246,12 +231,8 @@ def main() -> None:
     repl_env = Env(core.ns)  # Modifying ns is OK.
 
     @core.built_in("eval")
-    def _(args: Sequence[Form]) -> Form:
-        match args:
-            case [form]:
-                return eval_(form, repl_env)
-            case _:
-                raise TypeError("bad arguments")
+    def _(form: Form) -> Form:
+        return eval_(form, repl_env)
 
     rep("(def! not (fn* (a) (if a false true)))", repl_env)
     rep(

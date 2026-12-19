@@ -1,6 +1,39 @@
-from collections.abc import Callable, Iterable, Iterator
+from collections.abc import Callable, Iterable, Iterator, Sequence
+from inspect import Parameter, Signature
 
-from mal_types import Form, Keyword, String, Symbol
+from mal_types import Form, Keyword, Nil, String, Symbol
+
+
+def check_args(name: str, sig: Signature) -> Callable[[Sequence[Form]], None]:
+    """This is only expected to work with core functions and specials."""
+
+    for i, p in enumerate(sig.parameters.values()):
+        # Python 3.14 allows issubclass(p.annotation, Form)
+        assert p.annotation != Parameter.empty
+        # Without KEYWORD_ONLY, VAR_POSITIONAL must come last.
+        assert p.kind in (Parameter.POSITIONAL_OR_KEYWORD, Parameter.VAR_POSITIONAL)
+        # The if and try* special forms make use of a default value.
+        assert p.default == Parameter.empty or (
+            i == len(sig.parameters) - 1 and p.default in (None, Nil.NIL)
+        )
+
+    def check1(p: Parameter, value: Form) -> None:
+        if not isinstance(value, p.annotation):
+            raise TypeError(f"{name}: {p.name} expected {p.annotation}, got {value}")
+
+    def checker(args: Sequence[Form]) -> None:
+        try:
+            ba = sig.bind(*args)
+        except TypeError as exc:
+            raise TypeError(f"{name}: expected {sig}, got {args}") from exc
+        for p, a in zip(sig.parameters.values(), ba.arguments.values()):
+            if p.kind is Parameter.VAR_POSITIONAL:
+                for x in a:
+                    check1(p, x)
+            else:
+                check1(p, a)
+
+    return checker
 
 
 # Python 3.14 makes it possible to replace these helpers with
