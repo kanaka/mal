@@ -5,7 +5,7 @@ import enum
 import itertools
 import re
 import typing
-from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 
 if typing.TYPE_CHECKING:
     # Circular dependencies are forbidden at run time.
@@ -120,20 +120,6 @@ class Map(dict[Keyword | String, "Form"]):
 
     def __str__(self, readably: bool = True) -> str:
         return "{" + pr_seq(itertools.chain.from_iterable(self.items()), readably) + "}"
-
-    @staticmethod
-    def cast_items(args: Iterable["Form"]) -> Iterator[tuple[Keyword | String, "Form"]]:
-        key: Keyword | String | None = None
-        for form in args:
-            if key:
-                yield key, form
-                key = None
-            elif isinstance(form, (Keyword, String)):
-                key = form
-            else:
-                raise Error(f"{key} is not a valid map key")
-        if key:
-            raise Error(f"odd count in map binds, no value for {form}")
 
 
 PythonCall = Callable[[Sequence["Form"]], "Form"]

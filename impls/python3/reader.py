@@ -2,6 +2,7 @@ import re
 from collections.abc import Callable, Iterator, Mapping
 from re import Match
 
+from checks import as_map_key, key_vals
 from mal_types import (
     Boolean,
     Error,
@@ -109,7 +110,7 @@ def vector_start(lexer: Lexer, tok: Match[str]) -> Form:
 
 @token(r"\{")
 def map_start(lexer: Lexer, tok: Match[str]) -> Form:
-    return Map(Map.cast_items(read_list(lexer, "}", tok)))
+    return Map(key_vals(as_map_key, read_list(lexer, "}", tok)))
 
 
 single_macros = {

@@ -11,6 +11,7 @@ from collections.abc import Sequence
 import core
 import mal_readline
 import reader
+from checks import as_symbol, key_vals
 from env import Env
 from mal_types import (
     Boolean,
@@ -46,14 +47,9 @@ def eval_def(args: Sequence[Form], env: Env) -> SpecialResult:
 def eval_let(args: Sequence[Form], env: Env) -> SpecialResult:
     match args:
         case [List() | Vector() as binds, form]:
-            if len(binds) % 2:
-                raise Error("let*: odd bind count: " + pr_seq(binds))
             let_env = env.new_child()
-            for i in range(0, len(binds), 2):
-                key = binds[i]
-                if not isinstance(key, Symbol):
-                    raise Error(f"let*: {key} is not a symbol")
-                let_env[key] = eval_(binds[i + 1], let_env)
+            for key, value in key_vals(as_symbol, binds):
+                let_env[key] = eval_(value, let_env)
             return form, let_env
         case _:
             raise Error("let*: bad arguments: " + pr_seq(args))

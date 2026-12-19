@@ -8,6 +8,7 @@ from collections.abc import Callable, Sequence
 
 import mal_readline
 import reader
+from checks import as_map_key, key_vals
 from mal_types import (
     Atom,
     Boolean,
@@ -435,14 +436,14 @@ def _(args: Sequence[Form]) -> Form:
 
 @built_in("hash-map")
 def _(args: Sequence[Form]) -> Form:
-    return Map(Map.cast_items(args))
+    return Map(key_vals(as_map_key, args))
 
 
 @built_in("assoc")
 def _(args: Sequence[Form]) -> Form:
     match args:
         case [Map() as mapping, *binds]:
-            return Map(itertools.chain(mapping.items(), Map.cast_items(binds)))
+            return Map(itertools.chain(mapping.items(), key_vals(as_map_key, binds)))
         case _:
             raise Error("bad arguments")
 
