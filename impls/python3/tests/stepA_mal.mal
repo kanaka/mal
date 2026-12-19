@@ -20,6 +20,9 @@
 (py* "list(1 + x for x in range(1, 4))")
 ;=>(2 3 4)
 
+(py* "{'a': 1}")
+;=>{"a" 1}
+
 ;; Testing Python statements
 
 (py!* "print('hello')")

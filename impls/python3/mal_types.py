@@ -13,6 +13,9 @@ if typing.TYPE_CHECKING:
 
 # The selected representations ensure that the Python == equality
 # matches the MAL = equality.
+# This is convenient for MAL maps, pattern matching and MAL recursive
+# equality.  That is why most types are in dataclasses instead of
+# NamedTuples, which compare with each other.
 
 # pr_str is implemented here without printer.py because
 # __str__ is idiomatic and gives formatted error messages soon
@@ -31,27 +34,47 @@ if typing.TYPE_CHECKING:
 class Nil(enum.Enum):
     NIL = None
 
-    def __str__(self, readably: bool = True) -> str:
+    def __str__(self, _readably: bool = True) -> str:
         return "nil"
 
 
 class Boolean(enum.Enum):
+    """
+    Definitions like
+      Boolean = int
+      Boolean = boolNewTupe("Boolean", bool)
+    would bring little benefit and cause confusion because
+
+    >>> 1 == True
+    True
+    >>> isinstance(False, int)
+    True
+    >>> bool("") is False
+    True
+    """
+
     FALSE = False
     TRUE = True
 
-    def __str__(self, readably: bool = True) -> str:
+    def __str__(self, _readably: bool = True) -> str:
         return "true" if self is self.TRUE else "false"
 
 
 class Number(int):
 
-    def __str__(self, readably: bool = True) -> str:
+    def __str__(self, _readably: bool = True) -> str:
         return super().__str__()
 
 
 class Symbol(str):
+    """
+    It is convenient that MAL symbols compare to Python strings.
 
-    def __str__(self, readably: bool = True) -> str:
+    >>> Symbol("a") == "a"
+    True
+    """
+
+    def __str__(self, _readably: bool = True) -> str:
         # pylint: disable=invalid-str-returned
         return self
 
@@ -64,8 +87,8 @@ class String:
     val: str
 
     @staticmethod
-    def _repl(match: re.Match[str]) -> str:
-        char = match.group()
+    def _repl(m: re.Match[str]) -> str:
+        char = m.group()
         return "\\" + ("n" if char == "\n" else char)
 
     def __str__(self, readably: bool = True) -> str:
@@ -80,12 +103,11 @@ class String:
 class Keyword:
     val: str
 
-    def __str__(self, readably: bool = True) -> str:
+    def __str__(self, _readably: bool = True) -> str:
         return ":" + self.val
 
 
 class List(tuple["Form", ...]):
-    # Avoid a name clash with typing.List. This improves mypy output.
 
     def __init__(self, _: Iterable["Form"] = (), meta: "Form" = Nil.NIL) -> None:
         """Add a meta field, tuple.__new__ does the rest."""
@@ -115,7 +137,7 @@ class Map(dict[Keyword | String, "Form"]):
         ) = (),
         meta: "Form" = Nil.NIL,
     ) -> None:
-        dict.__init__(self, arg)
+        super().__init__(arg)
         self.meta = meta
 
     def __str__(self, readably: bool = True) -> str:
@@ -142,7 +164,7 @@ class Fn:
     tco_env: Callable[[Sequence["Form"]], TCOEnv] | None = None
     meta: "Form" = Nil.NIL
 
-    def __str__(self, readably: bool = True) -> str:
+    def __str__(self, _readably: bool = True) -> str:
         return "#<function>"
 
 
@@ -150,7 +172,7 @@ class Fn:
 class Macro:
     call: PythonCall
 
-    def __str__(self, readably: bool = True) -> str:
+    def __str__(self, _readably: bool = True) -> str:
         return "#<macro>"
 
 

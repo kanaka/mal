@@ -392,7 +392,7 @@ def py2mal(obj: typing.Any) -> Form:
                 if not isinstance(key, (Keyword, String)):
                     raise TypeError(f"{key} is not a valid map key")
                 result[key] = py2mal(py_val)
-            return Map()
+            return result
         case _:
             raise ValueError(f"failed to translate {obj}")
 
