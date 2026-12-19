@@ -2,7 +2,7 @@ from collections import ChainMap
 from collections.abc import Sequence
 from typing import Self
 
-from mal_types import Form, List, pr_seq
+from mal_types import Form, List
 
 
 class Env(ChainMap[str, Form]):
@@ -11,23 +11,13 @@ class Env(ChainMap[str, Form]):
         match parms:
             case [*required, "&", rest]:
                 if len(args) < len(required):
-                    raise TypeError(
-                        "not enough arguments for fn*["
-                        + " ".join(parms)
-                        + "]: "
-                        + pr_seq(args)
-                    )
+                    raise TypeError(f"not enough arguments for fn* {parms}: {args}")
                 fn_env = self.new_child(dict(zip(required, args)))
                 fn_env[rest] = List(args[len(required) :])
                 return fn_env
             case _:
                 if len(args) != len(parms):
-                    raise TypeError(
-                        "bad argument count for fn*["
-                        + " ".join(parms)
-                        + "]: "
-                        + pr_seq(args)
-                    )
+                    raise TypeError(f"bad argument count for fn* {parms}: {args}")
                 return self.new_child(dict(zip(parms, args)))
 
     def debug(self, max_keys: int, max_outers: int) -> None:

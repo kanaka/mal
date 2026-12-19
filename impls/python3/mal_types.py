@@ -92,7 +92,7 @@ class List(tuple["Form", ...]):
         self.meta = meta
 
     def __str__(self, readably: bool = True) -> str:
-        return "(" + pr_seq(self, readably) + ")"
+        return "(" + " ".join(x.__str__(readably) for x in self) + ")"
 
 
 class Vector(tuple["Form", ...]):
@@ -102,7 +102,7 @@ class Vector(tuple["Form", ...]):
         self.meta = meta
 
     def __str__(self, readably: bool = True) -> str:
-        return "[" + pr_seq(self, readably) + "]"
+        return "[" + " ".join(x.__str__(readably) for x in self) + "]"
 
 
 class Map(dict[Keyword | String, "Form"]):
@@ -119,7 +119,13 @@ class Map(dict[Keyword | String, "Form"]):
         self.meta = meta
 
     def __str__(self, readably: bool = True) -> str:
-        return "{" + pr_seq(itertools.chain.from_iterable(self.items()), readably) + "}"
+        return (
+            "{"
+            + " ".join(
+                x.__str__(readably) for x in itertools.chain.from_iterable(self.items())
+            )
+            + "}"
+        )
 
 
 PythonCall = Callable[[Sequence["Form"]], "Form"]
@@ -174,9 +180,3 @@ Form = (
 
 class ThrownException(Exception):
     "The argument is a Form."
-
-
-def pr_seq(args: Iterable[Form], readably: bool = True, sep: str = " ") -> str:
-    # This would be OK if the signature was usual.
-    # pylint: disable-next=unnecessary-dunder-call
-    return sep.join(x.__str__(readably) for x in args)

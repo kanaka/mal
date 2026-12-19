@@ -26,7 +26,6 @@ from mal_types import (
     TCOEnv,
     ThrownException,
     Vector,
-    pr_seq,
 )
 
 # Special forms return either a final result or a new TCO context.
@@ -40,7 +39,7 @@ def eval_def(args: Sequence[Form], env: Env) -> SpecialResult:
             env[key] = value
             return value, None
         case _:
-            raise TypeError("def!: bad arguments: " + pr_seq(args))
+            raise TypeError("def!: bad arguments")
 
 
 def eval_let(args: Sequence[Form], env: Env) -> SpecialResult:
@@ -51,7 +50,7 @@ def eval_let(args: Sequence[Form], env: Env) -> SpecialResult:
                 let_env[key] = eval_(value, let_env)
             return form, let_env
         case _:
-            raise TypeError("let*: bad arguments: " + pr_seq(args))
+            raise TypeError("let*: bad arguments")
 
 
 def eval_do(args: Sequence[Form], env: Env) -> SpecialResult:
@@ -71,7 +70,7 @@ def eval_if(args: Sequence[Form], env: Env) -> SpecialResult:
                 return args[2], env
             return Nil.NIL, None
         return args[1], env
-    raise TypeError("if: bad argument count: " + pr_seq(args))
+    raise TypeError("if: bad argument count")
 
 
 def eval_fn(args: Sequence[Form], env: Env) -> SpecialResult:
@@ -92,7 +91,7 @@ def eval_fn(args: Sequence[Form], env: Env) -> SpecialResult:
 
             return Fn(call, TCOEnv(body, fenv)), None
         case _:
-            raise TypeError("fn*: bad arguments: " + pr_seq(args))
+            raise TypeError("fn*: bad arguments")
 
 
 def eval_quote(args: Sequence[Form], _env: Env) -> SpecialResult:
@@ -100,15 +99,15 @@ def eval_quote(args: Sequence[Form], _env: Env) -> SpecialResult:
         case [form]:
             return form, None
         case _:
-            raise TypeError("quote: bad arguments: " + pr_seq(args))
+            raise TypeError("quote: bad arguments")
 
 
 def qq_loop(acc: List, elt: Form) -> List:
     match elt:
         case List([Symbol("splice-unquote"), form]):
             return List((Symbol("concat"), form, acc))
-        case List([Symbol("splice-unquote"), *args]):
-            raise TypeError("splice-unquote: bad arguments: " + pr_seq(args))
+        case List([Symbol("splice-unquote"), *_]):
+            raise TypeError("splice-unquote: bad arguments")
         case _:
             return List((Symbol("cons"), quasiquote(elt), acc))
 
@@ -125,8 +124,8 @@ def quasiquote(ast: Form) -> Form:
             return List((Symbol("vec"), qq_foldr(ast)))
         case List([Symbol("unquote"), form]):
             return form
-        case List([Symbol("unquote"), *args]):
-            raise TypeError("unquote: bad arguments: " + pr_seq(args))
+        case List([Symbol("unquote"), *_]):
+            raise TypeError("unquote: bad arguments")
         case List():
             return qq_foldr(ast)
         case _:
@@ -138,7 +137,7 @@ def eval_quasiquote(args: Sequence[Form], env: Env) -> SpecialResult:
         case [form]:
             return quasiquote(form), env
         case _:
-            raise TypeError("quasiquote: bad arguments: " + pr_seq(args))
+            raise TypeError("quasiquote: bad arguments")
 
 
 def eval_defmacro(args: Sequence[Form], env: Env) -> SpecialResult:
@@ -151,7 +150,7 @@ def eval_defmacro(args: Sequence[Form], env: Env) -> SpecialResult:
             env[key] = macro
             return macro, None
         case _:
-            raise TypeError("defmacro!: bad arguments: " + pr_seq(args))
+            raise TypeError("defmacro!: bad arguments")
 
 
 def eval_try(args: Sequence[Form], env: Env) -> SpecialResult:
@@ -168,7 +167,7 @@ def eval_try(args: Sequence[Form], env: Env) -> SpecialResult:
                 value = String(exc.args[0])
             return handler, env.new_child({key: value})
         case _:
-            raise TypeError("try*: bad arguments: " + pr_seq(args))
+            raise TypeError("try*: bad arguments")
 
 
 specials = {

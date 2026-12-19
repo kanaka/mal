@@ -25,7 +25,6 @@ from mal_types import (
     Symbol,
     ThrownException,
     Vector,
-    pr_seq,
 )
 
 
@@ -138,18 +137,19 @@ built_in("vector")(Vector)
 
 @built_in("prn")
 def _(args: Sequence[Form]) -> Form:
-    print(pr_seq(args))
+    print(*args)
     return Nil.NIL
 
 
 @built_in("pr-str")
 def _(args: Sequence[Form]) -> Form:
-    return String(pr_seq(args))
+    return String(" ".join(str(x) for x in args))
 
 
 @built_in("println")
 def _(args: Sequence[Form]) -> Form:
-    print(pr_seq(args, readably=False))
+    # pylint: disable=unnecessary-dunder-call
+    print(*(x.__str__(False) for x in args))
     return Nil.NIL
 
 
@@ -194,7 +194,8 @@ def _(args: Sequence[Form]) -> Form:
 
 @built_in("str")
 def _(args: Sequence[Form]) -> Form:
-    return String(pr_seq(args, readably=False, sep=""))
+    # pylint: disable=unnecessary-dunder-call
+    return String("".join(x.__str__(False) for x in args))
 
 
 @built_in("atom")
