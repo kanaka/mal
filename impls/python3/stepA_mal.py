@@ -194,19 +194,18 @@ def eval_(ast: Form, env: Env) -> Form:
                     if isinstance(first, Symbol) and (spec := specials.get(first)):
                         match spec(args, env):
                             case TCOEnv(ast, env):
-                                pass
+                                continue
                             case final_result:
                                 return final_result
-                    else:
-                        match eval_(first, env):
-                            case Macro(call):
-                                ast = call(args)
-                            case Fn(tco_env=tco_env) if tco_env is not None:
-                                ast, env = tco_env(tuple(eval_(x, env) for x in args))
-                            case Fn(call):
-                                return call(tuple(eval_(x, env) for x in args))
-                            case not_fun:
-                                raise TypeError(f"cannot apply {not_fun}")
+                    match eval_(first, env):
+                        case Macro(call):
+                            ast = call(args)
+                        case Fn(tco_env=tco_env) if tco_env is not None:
+                            ast, env = tco_env(tuple(eval_(x, env) for x in args))
+                        case Fn(call):
+                            return call(tuple(eval_(x, env) for x in args))
+                        case not_fun:
+                            raise TypeError(f"cannot apply {not_fun}")
                 case _:
                     return ast
     # pylint: disable-next=broad-exception-caught
@@ -229,12 +228,12 @@ def rep(source: str, env: Env) -> Form:
 
 def main() -> None:
     repl_env = Env(core.ns)  # Modifying ns is OK.
+    rep("(def! not (fn* (a) (if a false true)))", repl_env)
 
     @core.built_in("eval")
     def _(form: Form) -> Form:
         return eval_(form, repl_env)
 
-    rep("(def! not (fn* (a) (if a false true)))", repl_env)
     rep(
         """(def! load-file (fn* (f)
         (eval (read-string (str "(do " (slurp f) "\nnil)")))))""",
@@ -248,21 +247,19 @@ def main() -> None:
         repl_env,
     )
     rep('(def! *host-language* "python3")', repl_env)
-    match sys.argv:
-        case _, file_name, *args:
-            repl_env["*ARGV*"] = List(String(a) for a in args)
-            rep(f'(load-file "{file_name}")', repl_env)
-        case _:
-            repl_env["*ARGV*"] = List()
-            rep('(println (str "Mal [" *host-language* "]"))', repl_env)
-            while True:
-                try:
-                    print(rep(mal_readline.input_("user> "), repl_env))
-                except EOFError:
-                    break
-                # pylint: disable-next=broad-exception-caught
-                except Exception as exc:
-                    traceback.print_exception(exc, limit=10)
+    repl_env["*ARGV*"] = List(String(sys.argv[i]) for i in range(2, len(sys.args)))
+    if 1 < len(sys.argv):
+        rep(f'(load-file "{sys.argv[1]}")', repl_env)
+        return
+    rep('(println (str "Mal [" *host-language* "]"))', repl_env)
+    while True:
+        try:
+            print(rep(mal_readline.input_("user> "), repl_env))
+        except EOFError:
+            break
+        # pylint: disable-next=broad-exception-caught
+        except Exception as exc:
+            traceback.print_exception(exc, limit=10)
 
 
 if __name__ == "__main__":
