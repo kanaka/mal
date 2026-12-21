@@ -5,7 +5,7 @@ import atexit
 import os.path
 import readline
 
-histfile = os.path.join(os.path.expanduser('~'), '.mal-history')
+histfile = os.path.join(os.path.expanduser("~"), ".mal-history")
 try:
     readline.read_history_file(histfile)
 except FileNotFoundError:

@@ -29,7 +29,7 @@ class Nil(enum.Enum):
     NIL = None
 
     def __str__(self, readably: bool = True) -> str:
-        return 'nil'
+        return "nil"
 
 
 class Boolean(enum.Enum):
@@ -37,7 +37,7 @@ class Boolean(enum.Enum):
     TRUE = True
 
     def __str__(self, readably: bool = True) -> str:
-        return 'true' if self is self.TRUE else 'false'
+        return "true" if self is self.TRUE else "false"
 
 
 class Number(int):
@@ -63,11 +63,14 @@ class String:
     @staticmethod
     def _repl(match: re.Match[str]) -> str:
         char = match.group()
-        return '\\' + ('n' if char == '\n' else char)
+        return "\\" + ("n" if char == "\n" else char)
 
     def __str__(self, readably: bool = True) -> str:
-        return '"' + re.sub(r'[\\"\n]', String._repl, self.val) + '"' \
-            if readably else self.val
+        return (
+            '"' + re.sub(r'[\\"\n]', String._repl, self.val) + '"'
+            if readably
+            else self.val
+        )
 
 
 @dataclasses.dataclass(frozen=True, slots=True)
@@ -75,49 +78,48 @@ class Keyword:
     val: str
 
     def __str__(self, readably: bool = True) -> str:
-        return ':' + self.val
+        return ":" + self.val
 
 
-class List(tuple['Form', ...]):
+class List(tuple["Form", ...]):
     # Avoid a name clash with typing.List. This improves mypy output.
 
-    def __init__(self, _: Iterable['Form'] = (),
-                 meta: 'Form' = Nil.NIL) -> None:
+    def __init__(self, _: Iterable["Form"] = (), meta: "Form" = Nil.NIL) -> None:
         """Add a meta field, tuple.__new__ does the rest."""
         self.meta = meta
 
     def __str__(self, readably: bool = True) -> str:
-        return '(' + pr_seq(self, readably) + ')'
+        return "(" + pr_seq(self, readably) + ")"
 
 
-class Vector(tuple['Form', ...]):
+class Vector(tuple["Form", ...]):
 
-    def __init__(self, _: Iterable['Form'] = (),
-                 meta: 'Form' = Nil.NIL) -> None:
+    def __init__(self, _: Iterable["Form"] = (), meta: "Form" = Nil.NIL) -> None:
         """Add a meta field, tuple.__new__ does the rest."""
         self.meta = meta
 
     def __str__(self, readably: bool = True) -> str:
-        return '[' + pr_seq(self, readably) + ']'
+        return "[" + pr_seq(self, readably) + "]"
 
 
-class Map(dict[Keyword | String, 'Form']):
+class Map(dict[Keyword | String, "Form"]):
 
-    def __init__(self,
-                 arg: Iterable[tuple[Keyword | String, 'Form']]
-                 | Mapping[Keyword | String, 'Form'] = (),
-                 meta: 'Form' = Nil.NIL,
-                 ) -> None:
+    def __init__(
+        self,
+        arg: (
+            Iterable[tuple[Keyword | String, "Form"]]
+            | Mapping[Keyword | String, "Form"]
+        ) = (),
+        meta: "Form" = Nil.NIL,
+    ) -> None:
         dict.__init__(self, arg)
         self.meta = meta
 
     def __str__(self, readably: bool = True) -> str:
-        return '{' + pr_seq(itertools.chain.from_iterable(self.items()),
-                            readably) + '}'
+        return "{" + pr_seq(itertools.chain.from_iterable(self.items()), readably) + "}"
 
     @staticmethod
-    def cast_items(args: Iterable['Form']
-                   ) -> Iterator[tuple[Keyword | String, 'Form']]:
+    def cast_items(args: Iterable["Form"]) -> Iterator[tuple[Keyword | String, "Form"]]:
         key: Keyword | String | None = None
         for form in args:
             if key:
@@ -126,28 +128,28 @@ class Map(dict[Keyword | String, 'Form']):
             elif isinstance(form, (Keyword, String)):
                 key = form
             else:
-                raise Error(f'{key} is not a valid map key')
+                raise Error(f"{key} is not a valid map key")
         if key:
-            raise Error(f'odd count in map binds, no value for {form}')
+            raise Error(f"odd count in map binds, no value for {form}")
 
 
-Env = collections.ChainMap[str, 'Form']
-PythonCall = Callable[[Sequence['Form']], 'Form']
+Env = collections.ChainMap[str, "Form"]
+PythonCall = Callable[[Sequence["Form"]], "Form"]
 
 
 class TCOEnv(typing.NamedTuple):
-    body: 'Form'
-    fenv: Callable[[Sequence['Form']], Env]
+    body: "Form"
+    fenv: Callable[[Sequence["Form"]], Env]
 
 
 @dataclasses.dataclass(frozen=True, slots=True)
 class Fn:
     call: PythonCall
     tco_env: TCOEnv | None = None
-    meta: 'Form' = Nil.NIL
+    meta: "Form" = Nil.NIL
 
     def __str__(self, readably: bool = True) -> str:
-        return '#<function>'
+        return "#<function>"
 
 
 @dataclasses.dataclass(frozen=True, slots=True)
@@ -155,19 +157,31 @@ class Macro:
     call: PythonCall
 
     def __str__(self, readably: bool = True) -> str:
-        return '#<macro>'
+        return "#<macro>"
 
 
 @dataclasses.dataclass(slots=True)
 class Atom:
-    val: 'Form'
+    val: "Form"
 
     def __str__(self, readably: bool = True) -> str:
-        return f'(atom {self.val})'
+        return f"(atom {self.val})"
 
 
-Form = (Atom | Boolean | Fn | Keyword | Macro | List
-        | Map | Nil | Number | String | Symbol | Vector)
+Form = (
+    Atom
+    | Boolean
+    | Fn
+    | Keyword
+    | Macro
+    | List
+    | Map
+    | Nil
+    | Number
+    | String
+    | Symbol
+    | Vector
+)
 
 
 class Error(Exception):
@@ -179,7 +193,7 @@ class ThrownException(Exception):
     form: Form
 
 
-def pr_seq(args: Iterable[Form], readably: bool = True, sep: str = ' ') -> str:
+def pr_seq(args: Iterable[Form], readably: bool = True, sep: str = " ") -> str:
     # This would be OK if the signature was usual.
     # pylint: disable-next=unnecessary-dunder-call
     return sep.join(x.__str__(readably) for x in args)

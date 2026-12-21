@@ -20,4 +20,4 @@ WORKDIR /mal
 ##########################################################
 
 # For checking:
-# RUN apt-get -y install flake8 mypy pylint
+# RUN apt-get -y install black mypy pylint

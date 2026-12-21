@@ -986,7 +986,7 @@ incompatibilities with python3.
 ### Python3
 
 This implementation is checked for style and types
-(flake8, pylint, mypy).  It reports all errors with details.
+(black, pylint, mypy).  It reports all errors with details.
 It demonstrates iterators, decorators, functional tools, chain maps,
 dataclasses, introspection, match statements, assignement expressions.
 
