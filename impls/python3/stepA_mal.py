@@ -247,7 +247,7 @@ def main() -> None:
         repl_env,
     )
     rep('(def! *host-language* "python3")', repl_env)
-    repl_env["*ARGV*"] = List(String(sys.argv[i]) for i in range(2, len(sys.args)))
+    repl_env["*ARGV*"] = List(String(sys.argv[i]) for i in range(2, len(sys.argv)))
     if 1 < len(sys.argv):
         rep(f'(load-file "{sys.argv[1]}")', repl_env)
         return
