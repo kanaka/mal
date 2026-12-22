@@ -7,33 +7,32 @@ def _escape(s):
     return s.replace("\\", "\\\\").replace('"', '\\"').replace("\n", "\\n")
 
 
-def _pr_str(obj, print_readably=True):
+def pr_str(obj, print_readably=True):
+    # pylint: disable=too-many-return-statements
     _r = print_readably
-    if types._list_Q(obj):
+    if types.list_q(obj):
         return "(" + pr_list(obj, " ", _r) + ")"
-    elif types._vector_Q(obj):
+    if types.vector_q(obj):
         return "[" + pr_list(obj, " ", _r) + "]"
-    elif types._hash_map_Q(obj):
+    if types.hash_map_q(obj):
         ret = pr_list(chain.from_iterable(obj.items()), " ", _r)
         return "{" + ret + "}"
-    elif types._keyword_Q(obj):
+    if types.keyword_q(obj):
         return ":" + obj[1:]
-    elif types._string_Q(obj):
+    if types.string_q(obj):
         if _r:
             return '"' + _escape(obj) + '"'
-        else:
-            return obj
-    elif types._nil_Q(obj):
+        return obj
+    if types.nil_q(obj):
         return "nil"
-    elif types._true_Q(obj):
+    if types.true_q(obj):
         return "true"
-    elif types._false_Q(obj):
+    if types.false_q(obj):
         return "false"
-    elif types._atom_Q(obj):
-        return "(atom " + _pr_str(obj.val, _r) + ")"
-    else:
-        return str(obj)
+    if types.atom_q(obj):
+        return "(atom " + pr_str(obj.val, _r) + ")"
+    return str(obj)
 
 
 def pr_list(iterable, separator, readably):
-    return separator.join(_pr_str(exp, readably) for exp in iterable)
+    return separator.join(pr_str(exp, readably) for exp in iterable)

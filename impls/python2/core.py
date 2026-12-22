@@ -25,12 +25,10 @@ def do_str(*args):
 
 def prn(*args):
     print(printer.pr_list(args, " ", True))
-    return None
 
 
 def println(*args):
     print(printer.pr_list(args, " ", False))
-    return None
 
 
 def core_readline(prompt):
@@ -41,19 +39,21 @@ def core_readline(prompt):
 
 
 def slurp(path):
+    # The encoding argument does not exist in python2.
+    # pylint: disable-next=unspecified-encoding
     with open(path) as f:
         return f.read()
 
 
 # Hash map functions
 def assoc(src_hm, *key_vals):
-    hm = types.Hash_Map(src_hm)
-    hm.update(types.asPairs(key_vals))
+    hm = types.HashMap(src_hm)
+    hm.update(types.as_pairs(key_vals))
     return hm
 
 
 def dissoc(src_hm, *keys):
-    hm = types.Hash_Map(src_hm)
+    hm = types.HashMap(src_hm)
     for key in keys:
         hm.pop(key, None)
     return hm
@@ -62,13 +62,12 @@ def dissoc(src_hm, *keys):
 def get(hm, key):
     if hm is not None:
         return hm.get(key)
-    else:
-        return None
+    return None
 
 
-contains_Q = types.Hash_Map.__contains__
+contains_q = types.HashMap.__contains__
 
-keys = List
+Keys = List
 
 
 def vals(hm):
@@ -76,8 +75,8 @@ def vals(hm):
 
 
 # Sequence functions
-def cons(x, seq):
-    return concat((x,), seq)
+def cons(x, seq_):
+    return concat((x,), seq_)
 
 
 def concat(*lsts):
@@ -90,8 +89,8 @@ nth = tuple.__getitem__
 def first(lst):
     if lst:
         return lst[0]
-    else:  # lst is nil or empty
-        return None
+    # lst is nil or empty
+    return None
 
 
 def rest(lst):
@@ -99,18 +98,17 @@ def rest(lst):
         it = iter(lst)
         next(it)
         return List(it)
-    else:  # lst is nil or empty
-        return List()
+    # lst is nil or empty
+    return List()
 
 
-empty_Q = operator.not_
+empty_q = operator.not_
 
 
 def count(lst):
-    if types._nil_Q(lst):
+    if types.nil_q(lst):
         return 0
-    else:
-        return len(lst)
+    return len(lst)
 
 
 def apply(f, *args):
@@ -122,27 +120,25 @@ def mapf(f, lst):
 
 
 def conj(lst, *args):
-    if types._list_Q(lst):
+    if types.list_q(lst):
         return concat(reversed(args), lst)
-    else:
-        return Vector(chain(lst, args))
+    return Vector(chain(lst, args))
 
 
 def seq(obj):
     if not obj:
         return None  # obj is nil, (), [] or ""
-    if types._list_Q(obj):
+    if types.list_q(obj):
         return obj
-    elif types._vector_Q(obj) or types._string_Q(obj):
+    if types.vector_q(obj) or types.string_q(obj):
         return List(obj)
-    else:
-        throw("seq: called on non-sequence")
+    raise TypeError("seq: called on non-sequence")
 
 
 # Metadata functions
-def with_meta(obj, meta):
-    new_obj = types._clone(obj)
-    new_obj.__meta__ = meta
+def with_meta(obj, meta_):
+    new_obj = types.clone(obj)
+    new_obj.__meta__ = meta_
     return new_obj
 
 
@@ -155,30 +151,30 @@ def deref(atm):
     return atm.val
 
 
-def reset_BANG(atm, val):
+def reset_bang(atm, val):
     atm.val = val
     return atm.val
 
 
-def swap_BANG(atm, f, *args):
+def swap_bang(atm, f, *args):
     atm.val = f(atm.val, *args)
     return atm.val
 
 
 ns = {
-    "=": types._equal_Q,
+    "=": types.equal_q,
     "throw": throw,
-    "nil?": types._nil_Q,
-    "true?": types._true_Q,
-    "false?": types._false_Q,
-    "number?": types._number_Q,
-    "string?": types._string_Q,
-    "symbol": types._symbol,
-    "symbol?": types._symbol_Q,
-    "keyword": types._keyword,
-    "keyword?": types._keyword_Q,
-    "fn?": lambda x: (types._function_Q(x) and not hasattr(x, "_ismacro_")),
-    "macro?": lambda x: (types._function_Q(x) and hasattr(x, "_ismacro_")),
+    "nil?": types.nil_q,
+    "true?": types.true_q,
+    "false?": types.false_q,
+    "number?": types.number_q,
+    "string?": types.string_q,
+    "symbol": types.Symbol,
+    "symbol?": types.symbol_q,
+    "keyword": types.keyword,
+    "keyword?": types.keyword_q,
+    "fn?": lambda x: (types.function_q(x) and not hasattr(x, "ismacro_")),
+    "macro?": lambda x: (types.function_q(x) and hasattr(x, "ismacro_")),
     "pr-str": pr_str,
     "str": do_str,
     "prn": prn,
@@ -195,26 +191,26 @@ ns = {
     "*": operator.mul,
     "/": operator.floordiv,
     "time-ms": lambda: int(time.time() * 1000),
-    "list": types._list,
-    "list?": types._list_Q,
-    "vector": types._vector,
-    "vector?": types._vector_Q,
-    "hash-map": types._hash_map,
-    "map?": types._hash_map_Q,
+    "list": types.list_,
+    "list?": types.list_q,
+    "vector": types.vector,
+    "vector?": types.vector_q,
+    "hash-map": types.hash_map,
+    "map?": types.hash_map_q,
     "assoc": assoc,
     "dissoc": dissoc,
     "get": get,
-    "contains?": contains_Q,
-    "keys": keys,
+    "contains?": contains_q,
+    "keys": Keys,
     "vals": vals,
-    "sequential?": types._sequential_Q,
+    "sequential?": types.sequential_q,
     "cons": cons,
     "concat": concat,
     "vec": Vector,
     "nth": nth,
     "first": first,
     "rest": rest,
-    "empty?": empty_Q,
+    "empty?": empty_q,
     "count": count,
     "apply": apply,
     "map": mapf,
@@ -222,9 +218,9 @@ ns = {
     "seq": seq,
     "with-meta": with_meta,
     "meta": meta,
-    "atom": types._atom,
-    "atom?": types._atom_Q,
+    "atom": types.Atom,
+    "atom?": types.atom_q,
     "deref": deref,
-    "reset!": reset_BANG,
-    "swap!": swap_BANG,
+    "reset!": reset_bang,
+    "swap!": swap_bang,
 }

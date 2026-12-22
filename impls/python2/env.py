@@ -3,6 +3,7 @@ from mal_types import List
 
 
 class Env:
+
     def __init__(self, outer=None, binds=None, exprs=None):
         """If binds is not None, exprs must be an iterable.."""
         self.data = {}
@@ -10,13 +11,12 @@ class Env:
 
         if binds:
             exprs_it = iter(exprs)
-            for i in range(len(binds)):
-                if binds[i] == "&":
+            for i, b in enumerate(binds):
+                if b == "&":
                     # binds may be a non-list iterable
                     self.data[binds[i + 1]] = List(exprs_it)
                     break
-                else:
-                    self.data[binds[i]] = next(exprs_it)
+                self.data[b] = next(exprs_it)
 
     def set(self, key, value):
         self.data[key] = value
@@ -30,5 +30,5 @@ class Env:
             if env is None:
                 if return_nil:
                     return None
-                raise Exception("'" + key + "' not found")
+                raise KeyError("'" + key + "' not found")
         return env.data[key]
