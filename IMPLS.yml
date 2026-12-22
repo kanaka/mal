@@ -76,7 +76,8 @@ IMPL:
   - {IMPL: ps}
   - {IMPL: powershell, NO_SELF_HOST: 1}  # works, but too slow be default enabled
   - {IMPL: purs}
-  - {IMPL: python2}
+  - {IMPL: python2, python2_MODE: python2}
+  - {IMPL: python2, python2_MODE: python3}
   - {IMPL: python3}
   - {IMPL: r}
   - {IMPL: racket}

@@ -20,6 +20,8 @@ d_MODE = gdc
 haxe_MODE = neko
 # octave or matlab
 matlab_MODE = octave
+# python2_MODE (python2, python3)
+python2_MODE = python2
 # scheme (chibi, kawa, gauche, chicken, sagittarius, cyclone, foment)
 scheme_MODE = chibi
 # sml (polyml, mlton, mosml)

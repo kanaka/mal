@@ -28,4 +28,5 @@ mal: mal.pyz
 	chmod +x $@
 
 clean:
-	rm -f mal.pyz mal
+	rm -f mal.pyz mal *.pyc
+	rm -fr __pycache__/
