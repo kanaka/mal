@@ -1,18 +1,30 @@
+*host-language*
+;=>"python2"
+
 ;; Testing Python interop
 
 ;; Testing Python expressions
+
 (py* "7")
 ;=>7
+
 (py* "'7'")
 ;=>"7"
+
 (py* "[7,8,9]")
 ;=>(7 8 9)
-(py* "' '.join(['X'+c+'Y' for c in ['a','b','c']])")
+
+(py* "' '.join('X' + c + 'Y' for c in 'abc')")
 ;=>"XaY XbY XcY"
-(py* "[1 + x for x in [1,2,3]]")
+
+(py* "list(1 + x for x in range(1, 4))")
 ;=>(2 3 4)
 
+(py* "{'a': 1}")
+;=>{"a" 1}
+
 ;; Testing Python statements
+
 (py!* "print('hello')")
 ;/hello
 ;=>nil

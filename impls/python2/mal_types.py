@@ -163,11 +163,8 @@ def _atom_Q(exp):
 
 
 def py_to_mal(obj):
-    if type(obj) == list:
-        return List(obj)
-    if type(obj) == tuple:
-        return List(obj)
-    elif type(obj) == dict:
-        return Hash_Map(obj)
-    else:
-        return obj
+    if isinstance(obj, (tuple, list)):
+        return List(py_to_mal(x) for x in obj)
+    if isinstance(obj, dict):
+        return HashMap((py_to_mal(k), py_to_mal(v)) for k, v in obj.items())
+    return obj
