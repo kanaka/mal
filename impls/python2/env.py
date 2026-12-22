@@ -1,7 +1,8 @@
 # Environment
 from mal_types import List
 
-class Env():
+
+class Env:
     def __init__(self, outer=None, binds=None, exprs=None):
         """If binds is not None, exprs must be an iterable.."""
         self.data = {}
@@ -12,7 +13,7 @@ class Env():
             for i in range(len(binds)):
                 if binds[i] == "&":
                     # binds may be a non-list iterable
-                    self.data[binds[i+1]] = List(exprs_it)
+                    self.data[binds[i + 1]] = List(exprs_it)
                     break
                 else:
                     self.data[binds[i]] = next(exprs_it)

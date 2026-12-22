@@ -8,11 +8,12 @@ import core
 # read
 READ = reader.read_str
 
+
 # eval
 def EVAL(ast, env):
-    dbgeval = env.get(types._symbol('DEBUG-EVAL'), return_nil=True)
+    dbgeval = env.get(types._symbol("DEBUG-EVAL"), return_nil=True)
     if dbgeval is not None and dbgeval is not False:
-        print('EVAL: ' + printer._pr_str(ast))
+        print("EVAL: " + printer._pr_str(ast))
 
     if types._symbol_Q(ast):
         return env.get(ast)
@@ -25,7 +26,8 @@ def EVAL(ast, env):
     else:
 
         # apply list
-        if len(ast) == 0: return ast
+        if len(ast) == 0:
+            return ast
         a0 = ast[0]
 
     if types._symbol_Q(a0):
@@ -40,7 +42,7 @@ def EVAL(ast, env):
                 let_env.set(k, EVAL(v, let_env))
             return EVAL(a2, let_env)
         elif "do" == a0:
-            for i in range(1, len(ast)-1):
+            for i in range(1, len(ast) - 1):
                 EVAL(ast[i], env)
             return EVAL(ast[-1], env)
         elif "if" == a0:
@@ -55,27 +57,34 @@ def EVAL(ast, env):
                 return EVAL(a2, env)
         elif "fn*" == a0:
             a1, a2 = ast[1], ast[2]
+
             def fn(*args):
                 return EVAL(a2, Env(env, a1, args))
+
             return fn
 
     f = EVAL(a0, env)
     if types._function_Q(f):
-            args = ast[1:]
-            return f(*(EVAL(a, env) for a in args))
+        args = ast[1:]
+        return f(*(EVAL(a, env) for a in args))
     else:
-        raise Exception('Can only apply functions')
+        raise Exception("Can only apply functions")
+
 
 # print
 PRINT = printer._pr_str
 
 # repl
 repl_env = Env()
+
+
 def REP(str):
     return PRINT(EVAL(READ(str), repl_env))
 
+
 # core.py: defined using python
-for k, v in core.ns.items(): repl_env.set(types._symbol(k), v)
+for k, v in core.ns.items():
+    repl_env.set(types._symbol(k), v)
 
 # core.mal: defined using the language itself
 REP("(def! not (fn* (a) (if a false true)))")
@@ -88,6 +97,7 @@ while True:
     except EOFError:
         print()
         break
-    except reader.Blank: continue
+    except reader.Blank:
+        continue
     except Exception:
         print("".join(traceback.format_exception(*sys.exc_info())))

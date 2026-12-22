@@ -6,6 +6,7 @@ import reader, printer
 # read
 READ = reader.read_str
 
+
 # eval
 def EVAL(ast, env):
     # print('EVAL: ' + printer._pr_str(ast))
@@ -24,23 +25,28 @@ def EVAL(ast, env):
     else:
 
         # apply list
-        if len(ast) == 0: return ast
+        if len(ast) == 0:
+            return ast
         f = EVAL(ast[0], env)
         args = ast[1:]
         return f(*(EVAL(a, env) for a in args))
+
 
 # print
 PRINT = printer._pr_str
 
 # repl
 repl_env = {}
+
+
 def REP(str):
     return PRINT(EVAL(READ(str), repl_env))
 
-repl_env['+'] = lambda a,b: a+b
-repl_env['-'] = lambda a,b: a-b
-repl_env['*'] = lambda a,b: a*b
-repl_env['/'] = lambda a,b: a//b
+
+repl_env["+"] = lambda a, b: a + b
+repl_env["-"] = lambda a, b: a - b
+repl_env["*"] = lambda a, b: a * b
+repl_env["/"] = lambda a, b: a // b
 
 # repl loop
 while True:
@@ -50,6 +56,7 @@ while True:
     except EOFError:
         print()
         break
-    except reader.Blank: continue
+    except reader.Blank:
+        continue
     except Exception:
         print("".join(traceback.format_exception(*sys.exc_info())))

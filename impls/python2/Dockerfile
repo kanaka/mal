@@ -23,3 +23,5 @@ RUN apt-get -y install python2
 
 # For dist packaging
 RUN apt-get -y install zip
+
+RUN apt-get -y install black

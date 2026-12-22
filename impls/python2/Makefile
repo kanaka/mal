@@ -2,8 +2,17 @@ SOURCES_BASE = mal_readline.py mal_types.py reader.py printer.py
 SOURCES_LISP = env.py core.py stepA_mal.py
 SOURCES = $(SOURCES_BASE) $(SOURCES_LISP)
 
+ifdef onlystepa
+  sources = $(SOURCES)
+else
+  sources = *.py
+endif
+
 all:
 	true
+
+check:
+	black $(sources)
 
 dist: mal.pyz mal
 

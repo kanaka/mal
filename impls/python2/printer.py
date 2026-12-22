@@ -2,8 +2,10 @@ from itertools import chain
 
 import mal_types as types
 
+
 def _escape(s):
-    return s.replace('\\', '\\\\').replace('"', '\\"').replace('\n', '\\n')
+    return s.replace("\\", "\\\\").replace('"', '\\"').replace("\n", "\\n")
+
 
 def _pr_str(obj, print_readably=True):
     _r = print_readably
@@ -15,7 +17,7 @@ def _pr_str(obj, print_readably=True):
         ret = pr_list(chain.from_iterable(obj.items()), " ", _r)
         return "{" + ret + "}"
     elif types._keyword_Q(obj):
-        return ':' + obj[1:]
+        return ":" + obj[1:]
     elif types._string_Q(obj):
         if _r:
             return '"' + _escape(obj) + '"'
@@ -28,9 +30,10 @@ def _pr_str(obj, print_readably=True):
     elif types._false_Q(obj):
         return "false"
     elif types._atom_Q(obj):
-        return "(atom " + _pr_str(obj.val,_r) + ")"
+        return "(atom " + _pr_str(obj.val, _r) + ")"
     else:
         return str(obj)
+
 
 def pr_list(iterable, separator, readably):
     return separator.join(_pr_str(exp, readably) for exp in iterable)
