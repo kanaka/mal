@@ -983,10 +983,16 @@ node ./stepX_YYY.js
 This implementation only uses python2 features, but avoids
 incompatibilities with python3.
 
+```
+cd impls/python2
+python2_MODE=python2 ./run
+python2_MODE=python3 ./run
+```
+
 ### Python3
 
 This implementation is checked for style and types
-(flake8, pylint, mypy).  It reports all errors with details.
+(black, pylint, mypy).  It reports all errors with details.
 It demonstrates iterators, decorators, functional tools, chain maps,
 dataclasses, introspection, match statements, assignement expressions.
 

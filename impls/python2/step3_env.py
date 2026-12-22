@@ -1,72 +1,106 @@
-import sys, traceback
+import operator
+import sys
+import traceback
+
 import mal_readline
 import mal_types as types
-import reader, printer
+import printer
+import reader
 from env import Env
 
 # read
 READ = reader.read_str
 
-# eval
-def EVAL(ast, env):
-    dbgeval = env.get(types._symbol('DEBUG-EVAL'), return_nil=True)
-    if dbgeval is not None and dbgeval is not False:
-        print('EVAL: ' + printer._pr_str(ast))
 
-    if types._symbol_Q(ast):
-        return env.get(ast)
-    elif types._vector_Q(ast):
-        return types.Vector(EVAL(a, env) for a in ast)
-    elif types._hash_map_Q(ast):
-        return types.Hash_Map((k, EVAL(v, env)) for k, v in ast.items())
-    elif not types._list_Q(ast):
-        return ast  # primitive value, return unchanged
-    else:
+# eval
+def eval_(ast, env):
+    # This fake loop reduces the diff with later steps.
+    while True:
+
+        dbgeval = env.get(types.Symbol("DEBUG-EVAL"), return_nil=True)
+        if dbgeval is not None and dbgeval is not False:
+            print("EVAL: " + printer.pr_str(ast))
+
+        if types.symbol_q(ast):
+            return env.get(ast)
+        if types.vector_q(ast):
+            return types.Vector(eval_(a, env) for a in ast)
+        if types.hash_map_q(ast):
+            return types.HashMap((k, eval_(v, env)) for k, v in ast.items())
+        if not types.list_q(ast) or not ast:
+            return ast  # primitive value, return unchanged
 
         # apply list
-        if len(ast) == 0: return ast
         a0 = ast[0]
 
-    if types._symbol_Q(a0):
-        if "def!" == a0:
-            a1, a2 = ast[1], ast[2]
-            res = EVAL(a2, env)
-            return env.set(a1, res)
-        elif "let*" == a0:
-            a1, a2 = ast[1], ast[2]
-            let_env = Env(env)
-            for k, v in types.asPairs(a1):
-                let_env.set(k, EVAL(v, let_env))
-            return EVAL(a2, let_env)
+        if types.symbol_q(a0) and a0 in specials:
+            return specials[a0](ast, env)
 
-    f = EVAL(a0, env)
-    if types._function_Q(f):
-            args = ast[1:]
-            return f(*(EVAL(a, env) for a in args))
-    else:
-        raise Exception('Can only apply functions')
+        return apply_(ast, env)
+
+
+specials = {}
+
+
+def special(name):
+
+    def decorator(f):
+        specials[name] = f
+
+    return decorator
+
+
+@special("def!")
+def _(ast, env):
+    a1, a2 = ast[1], ast[2]
+    res = eval_(a2, env)
+    return env.set(a1, res)
+
+
+@special("let*")
+def _(ast, env):
+    a1, a2 = ast[1], ast[2]
+    let_env = Env(env)
+    for k, v in types.as_pairs(a1):
+        let_env.set(k, eval_(v, let_env))
+    return eval_(a2, let_env)
+
+
+def apply_(ast, env):
+    a0 = ast[0]
+    f = eval_(a0, env)
+    if types.function_q(f):
+        args = ast[1:]
+        return f(*(eval_(a, env) for a in args))
+    raise TypeError("Can only apply functions")
+
 
 # print
-PRINT = printer._pr_str
+PRINT = printer.pr_str
 
 # repl
 repl_env = Env()
-def REP(str):
-    return PRINT(EVAL(READ(str), repl_env))
 
-repl_env.set(types._symbol('+'), lambda a,b: a+b)
-repl_env.set(types._symbol('-'), lambda a,b: a-b)
-repl_env.set(types._symbol('*'), lambda a,b: a*b)
-repl_env.set(types._symbol('/'), lambda a,b: a//b)
+
+def rep(str_):
+    return PRINT(eval_(READ(str_), repl_env))
+
+
+repl_env.set(types.Symbol("+"), operator.add)
+repl_env.set(types.Symbol("-"), operator.sub)
+repl_env.set(types.Symbol("*"), operator.mul)
+repl_env.set(types.Symbol("/"), operator.floordiv)
 
 # repl loop
 while True:
     try:
         line = mal_readline.readline("user> ")
-        print(REP(line))
+        print(rep(line))
     except EOFError:
         print()
         break
-    except reader.Blank: continue
+    except reader.Blank:
+        continue
+    # pylint: disable-next=broad-exception-caught
     except Exception:
         print("".join(traceback.format_exception(*sys.exc_info())))

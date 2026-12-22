@@ -20,10 +20,10 @@ def rep(source: str) -> str:
 def main() -> None:
     while True:
         try:
-            print(rep(mal_readline.input_('user> ')))
+            print(rep(mal_readline.input_("user> ")))
         except EOFError:
             break
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     main()

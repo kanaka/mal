@@ -2,8 +2,22 @@ SOURCES_BASE = mal_readline.py mal_types.py reader.py printer.py
 SOURCES_LISP = env.py core.py stepA_mal.py
 SOURCES = $(SOURCES_BASE) $(SOURCES_LISP)
 
+pl += missing-module-docstring
+pl += missing-class-docstring
+pl += missing-function-docstring
+ifdef onlystepa
+  sources = $(SOURCES)
+else
+  sources = *.py
+  pl += R0801 # Similar lines in 2 files (steps...)
+endif
+
 all:
 	true
+
+check:
+	pylint --disable=$(shell echo $(pl) | sed 's/ /,/g') $(sources)
+	black $(sources)
 
 dist: mal.pyz mal
 
@@ -19,4 +33,5 @@ mal: mal.pyz
 	chmod +x $@
 
 clean:
-	rm -f mal.pyz mal
+	rm -f mal.pyz mal *.pyc
+	rm -fr __pycache__/

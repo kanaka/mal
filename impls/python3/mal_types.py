@@ -1,15 +1,21 @@
 # Named mal_types because 'types' is already a standard python module.
 
-import collections
 import dataclasses
 import enum
 import itertools
 import re
 import typing
-from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
+
+if typing.TYPE_CHECKING:
+    # Circular dependencies are forbidden at run time.
+    import env
 
 # The selected representations ensure that the Python == equality
 # matches the MAL = equality.
+# This is convenient for MAL maps, pattern matching and MAL recursive
+# equality.  That is why most types are in dataclasses instead of
+# NamedTuples, which compare with each other.
 
 # pr_str is implemented here without printer.py because
 # __str__ is idiomatic and gives formatted error messages soon
@@ -28,27 +34,47 @@ from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 class Nil(enum.Enum):
     NIL = None
 
-    def __str__(self, readably: bool = True) -> str:
-        return 'nil'
+    def __str__(self, _readably: bool = True) -> str:
+        return "nil"
 
 
 class Boolean(enum.Enum):
+    """
+    Definitions like
+      Boolean = int
+      Boolean = boolNewTupe("Boolean", bool)
+    would bring little benefit and cause confusion because
+
+    >>> 1 == True
+    True
+    >>> isinstance(False, int)
+    True
+    >>> bool("") is False
+    True
+    """
+
     FALSE = False
     TRUE = True
 
-    def __str__(self, readably: bool = True) -> str:
-        return 'true' if self is self.TRUE else 'false'
+    def __str__(self, _readably: bool = True) -> str:
+        return "true" if self is self.TRUE else "false"
 
 
 class Number(int):
 
-    def __str__(self, readably: bool = True) -> str:
+    def __str__(self, _readably: bool = True) -> str:
         return super().__str__()
 
 
 class Symbol(str):
+    """
+    It is convenient that MAL symbols compare to Python strings.
 
-    def __str__(self, readably: bool = True) -> str:
+    >>> Symbol("a") == "a"
+    True
+    """
+
+    def __str__(self, _readably: bool = True) -> str:
         # pylint: disable=invalid-str-returned
         return self
 
@@ -61,125 +87,118 @@ class String:
     val: str
 
     @staticmethod
-    def _repl(match: re.Match[str]) -> str:
-        char = match.group()
-        return '\\' + ('n' if char == '\n' else char)
+    def _repl(m: re.Match[str]) -> str:
+        char = m.group()
+        return "\\" + ("n" if char == "\n" else char)
 
     def __str__(self, readably: bool = True) -> str:
-        return '"' + re.sub(r'[\\"\n]', String._repl, self.val) + '"' \
-            if readably else self.val
+        return (
+            '"' + re.sub(r'[\\"\n]', String._repl, self.val) + '"'
+            if readably
+            else self.val
+        )
 
 
 @dataclasses.dataclass(frozen=True, slots=True)
 class Keyword:
     val: str
 
-    def __str__(self, readably: bool = True) -> str:
-        return ':' + self.val
+    def __str__(self, _readably: bool = True) -> str:
+        return ":" + self.val
 
 
-class List(tuple['Form', ...]):
-    # Avoid a name clash with typing.List. This improves mypy output.
+class List(tuple["Form", ...]):
 
-    def __init__(self, _: Iterable['Form'] = (),
-                 meta: 'Form' = Nil.NIL) -> None:
+    def __init__(self, _: Iterable["Form"] = (), meta: "Form" = Nil.NIL) -> None:
         """Add a meta field, tuple.__new__ does the rest."""
         self.meta = meta
 
     def __str__(self, readably: bool = True) -> str:
-        return '(' + pr_seq(self, readably) + ')'
+        return "(" + " ".join(x.__str__(readably) for x in self) + ")"
 
 
-class Vector(tuple['Form', ...]):
+class Vector(tuple["Form", ...]):
 
-    def __init__(self, _: Iterable['Form'] = (),
-                 meta: 'Form' = Nil.NIL) -> None:
+    def __init__(self, _: Iterable["Form"] = (), meta: "Form" = Nil.NIL) -> None:
         """Add a meta field, tuple.__new__ does the rest."""
         self.meta = meta
 
     def __str__(self, readably: bool = True) -> str:
-        return '[' + pr_seq(self, readably) + ']'
+        return "[" + " ".join(x.__str__(readably) for x in self) + "]"
 
 
-class Map(dict[Keyword | String, 'Form']):
+class Map(dict[Keyword | String, "Form"]):
 
-    def __init__(self,
-                 arg: Iterable[tuple[Keyword | String, 'Form']]
-                 | Mapping[Keyword | String, 'Form'] = (),
-                 meta: 'Form' = Nil.NIL,
-                 ) -> None:
-        dict.__init__(self, arg)
+    def __init__(
+        self,
+        arg: (
+            Iterable[tuple[Keyword | String, "Form"]]
+            | Mapping[Keyword | String, "Form"]
+        ) = (),
+        meta: "Form" = Nil.NIL,
+    ) -> None:
+        super().__init__(arg)
         self.meta = meta
 
     def __str__(self, readably: bool = True) -> str:
-        return '{' + pr_seq(itertools.chain.from_iterable(self.items()),
-                            readably) + '}'
-
-    @staticmethod
-    def cast_items(args: Iterable['Form']
-                   ) -> Iterator[tuple[Keyword | String, 'Form']]:
-        key: Keyword | String | None = None
-        for form in args:
-            if key:
-                yield key, form
-                key = None
-            elif isinstance(form, (Keyword, String)):
-                key = form
-            else:
-                raise Error(f'{key} is not a valid map key')
-        if key:
-            raise Error(f'odd count in map binds, no value for {form}')
+        return (
+            "{"
+            + " ".join(
+                x.__str__(readably) for x in itertools.chain.from_iterable(self.items())
+            )
+            + "}"
+        )
 
 
-Env = collections.ChainMap[str, 'Form']
-PythonCall = Callable[[Sequence['Form']], 'Form']
+PythonCall = Callable[[Sequence["Form"]], "Form"]
 
 
 class TCOEnv(typing.NamedTuple):
-    body: 'Form'
-    fenv: Callable[[Sequence['Form']], Env]
+    body: "Form"
+    fenv: "env.Env"
 
 
 @dataclasses.dataclass(frozen=True, slots=True)
 class Fn:
     call: PythonCall
-    tco_env: TCOEnv | None = None
-    meta: 'Form' = Nil.NIL
+    tco_env: Callable[[Sequence["Form"]], TCOEnv] | None = None
+    meta: "Form" = Nil.NIL
 
-    def __str__(self, readably: bool = True) -> str:
-        return '#<function>'
+    def __str__(self, _readably: bool = True) -> str:
+        return "#<function>"
 
 
 @dataclasses.dataclass(frozen=True, slots=True)
 class Macro:
     call: PythonCall
 
-    def __str__(self, readably: bool = True) -> str:
-        return '#<macro>'
+    def __str__(self, _readably: bool = True) -> str:
+        return "#<macro>"
 
 
 @dataclasses.dataclass(slots=True)
 class Atom:
-    val: 'Form'
+    val: "Form"
 
     def __str__(self, readably: bool = True) -> str:
-        return f'(atom {self.val})'
+        return f"(atom {self.val})"
 
 
-Form = (Atom | Boolean | Fn | Keyword | Macro | List
-        | Map | Nil | Number | String | Symbol | Vector)
+Form = (
+    Atom
+    | Boolean
+    | Fn
+    | Keyword
+    | List
+    | Macro
+    | Map
+    | Nil
+    | Number
+    | String
+    | Symbol
+    | Vector
+)
 
 
-class Error(Exception):
-    """Local exceptions, as recommended by pylint."""
-
-
-@dataclasses.dataclass(frozen=True, slots=True)
 class ThrownException(Exception):
-    form: Form
-
-
-def pr_seq(args: Iterable[Form], readably: bool = True, sep: str = ' ') -> str:
-    # This would be OK if the signature was usual.
-    # pylint: disable-next=unnecessary-dunder-call
-    return sep.join(x.__str__(readably) for x in args)
+    "The argument is a Form."

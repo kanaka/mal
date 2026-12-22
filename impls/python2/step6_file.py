@@ -1,115 +1,154 @@
-import sys, traceback
+import sys
+import traceback
+
+import core
 import mal_readline
 import mal_types as types
-import reader, printer
+import printer
+import reader
 from env import Env
-import core
 
 # read
 READ = reader.read_str
 
+
 # eval
-def EVAL(ast, env):
-  while True:
+def eval_(ast, env):
+    while True:
 
-    dbgeval = env.get(types._symbol('DEBUG-EVAL'), return_nil=True)
-    if dbgeval is not None and dbgeval is not False:
-        print('EVAL: ' + printer._pr_str(ast))
+        dbgeval = env.get(types.Symbol("DEBUG-EVAL"), return_nil=True)
+        if dbgeval is not None and dbgeval is not False:
+            print("EVAL: " + printer.pr_str(ast))
 
-    if types._symbol_Q(ast):
-        return env.get(ast)
-    elif types._vector_Q(ast):
-        return types.Vector(EVAL(a, env) for a in ast)
-    elif types._hash_map_Q(ast):
-        return types.Hash_Map((k, EVAL(v, env)) for k, v in ast.items())
-    elif not types._list_Q(ast):
-        return ast  # primitive value, return unchanged
-    else:
+        if types.symbol_q(ast):
+            return env.get(ast)
+        if types.vector_q(ast):
+            return types.Vector(eval_(a, env) for a in ast)
+        if types.hash_map_q(ast):
+            return types.HashMap((k, eval_(v, env)) for k, v in ast.items())
+        if not types.list_q(ast) or not ast:
+            return ast  # primitive value, return unchanged
 
         # apply list
-        if len(ast) == 0: return ast
         a0 = ast[0]
 
-    if types._symbol_Q(a0):
-        if "def!" == a0:
-            a1, a2 = ast[1], ast[2]
-            res = EVAL(a2, env)
-            return env.set(a1, res)
-        elif "let*" == a0:
-            a1, a2 = ast[1], ast[2]
-            let_env = Env(env)
-            for k, v in types.asPairs(a1):
-                let_env.set(k, EVAL(v, let_env))
-            ast = a2
-            env = let_env
-            continue # TCO
-        elif "do" == a0:
-            for i in range(1, len(ast)-1):
-                EVAL(ast[i], env)
-            ast = ast[-1]
-            continue # TCO
-        elif "if" == a0:
-            a1, a2 = ast[1], ast[2]
-            cond = EVAL(a1, env)
-            if cond is None or cond is False:
-                if len(ast) > 3:
-                    ast = ast[3]
-                    continue # TCO
-                else:
-                    return None
-            else:
-                ast = a2
-                continue # TCO
-        elif "fn*" == a0:
-            a1, a2 = ast[1], ast[2]
-            def fn(*args):
-                return EVAL(a2, Env(env, a1, args))
-            fn.__ast__ = a2
-            fn.__gen_env__ = lambda args: Env(env, a1, args)
-            return fn
+        if types.symbol_q(a0) and a0 in specials:
+            ast, env = specials[a0](ast, env)
+            if env is None:
+                return ast
+            continue  # TCO
 
-    f = EVAL(a0, env)
-    if types._function_Q(f):
-            args = ast[1:]
-            if hasattr(f, '__ast__'):
-                ast = f.__ast__
-                env = f.__gen_env__(EVAL(a, env) for a in args)
-                continue # TCO
-            else:
-                return f(*(EVAL(a, env) for a in args))
-    else:
-        raise Exception('Can only apply functions')
+        ast, env = apply_(ast, env)
+        if env is None:
+            return ast
+        # continue TCO
+
+
+specials = {}
+
+
+def special(name):
+
+    def decorator(f):
+        specials[name] = f
+
+    return decorator
+
+
+@special("def!")
+def _(ast, env):
+    a1, a2 = ast[1], ast[2]
+    res = eval_(a2, env)
+    return env.set(a1, res), None
+
+
+@special("let*")
+def _(ast, env):
+    a1, a2 = ast[1], ast[2]
+    let_env = Env(env)
+    for k, v in types.as_pairs(a1):
+        let_env.set(k, eval_(v, let_env))
+    return a2, let_env
+
+
+@special("do")
+def _(ast, env):
+    for i in range(1, len(ast) - 1):
+        eval_(ast[i], env)
+    return ast[-1], env
+
+
+@special("if")
+def _(ast, env):
+    a1, a2 = ast[1], ast[2]
+    cond = eval_(a1, env)
+    # False == 0
+    if cond is None or cond is False:
+        if len(ast) > 3:
+            return ast[3], env
+        return None, None
+    return a2, env
+
+
+@special("fn*")
+def _(ast, env):
+    a1, a2 = ast[1], ast[2]
+
+    def fn(*args):
+        return eval_(a2, Env(env, a1, args))
+
+    fn.ast_ = a2
+    fn.gen_env_ = lambda args: Env(env, a1, args)
+    return fn, None
+
+
+def apply_(ast, env):
+    a0 = ast[0]
+    f = eval_(a0, env)
+    if types.function_q(f):
+        args = ast[1:]
+        if hasattr(f, "ast_"):
+            return f.ast_, f.gen_env_(eval_(a, env) for a in args)
+        return f(*(eval_(a, env) for a in args)), None
+    raise TypeError("Can only apply functions")
+
 
 # print
-PRINT = printer._pr_str
+PRINT = printer.pr_str
 
 # repl
 repl_env = Env()
-def REP(str):
-    return PRINT(EVAL(READ(str), repl_env))
+
+
+def rep(str_):
+    return PRINT(eval_(READ(str_), repl_env))
+
 
 # core.py: defined using python
-for k, v in core.ns.items(): repl_env.set(types._symbol(k), v)
-repl_env.set(types._symbol('eval'), lambda ast: EVAL(ast, repl_env))
-repl_env.set(types._symbol('*ARGV*'), types.List(sys.argv[2:]))
+for k_, v_ in core.ns.items():
+    repl_env.set(types.Symbol(k_), v_)
+repl_env.set(types.Symbol("eval"), lambda ast: eval_(ast, repl_env))
+repl_env.set(types.Symbol("*ARGV*"), types.List(sys.argv[2:]))
 
 # core.mal: defined using the language itself
-REP("(def! not (fn* (a) (if a false true)))")
-REP('(def! load-file (fn* (f) (eval (read-string (str "(do " (slurp f) "\nnil)")))))')
+rep("(def! not (fn* (a) (if a false true)))")
+rep('(def! load-file (fn* (f) (eval (read-string (str "(do " (slurp f) "\nnil)")))))')
 
 if len(sys.argv) >= 2:
-    REP('(load-file "' + sys.argv[1] + '")')
+    rep('(load-file "' + sys.argv[1] + '")')
     sys.exit(0)
 
 # repl loop
 while True:
     try:
         line = mal_readline.readline("user> ")
-        print(REP(line))
+        print(rep(line))
     except EOFError:
         print()
         break
-    except reader.Blank: continue
+    except reader.Blank:
+        continue
+    # pylint: disable-next=broad-exception-caught
     except Exception:
         # See tests/step5_tco.mal in this directory.
         print("".join(traceback.format_exception(*sys.exc_info())[0:100]))

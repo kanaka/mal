@@ -1,29 +1,38 @@
-import sys, traceback
+import sys
+import traceback
+
 import mal_readline
-import reader, printer
+import printer
+import reader
 
 # read
 READ = reader.read_str
 
+
 # eval
-def EVAL(ast):
-        return ast
+def eval_(ast):
+    return ast
+
 
 # print
-PRINT = printer._pr_str
+PRINT = printer.pr_str
+
 
 # repl
-def REP(str):
-    return PRINT(EVAL(READ(str)))
+def rep(str_):
+    return PRINT(eval_(READ(str_)))
+
 
 # repl loop
 while True:
     try:
         line = mal_readline.readline("user> ")
-        print(REP(line))
+        print(rep(line))
     except EOFError:
         print()
         break
-    except reader.Blank: continue
+    except reader.Blank:
+        continue
+    # pylint: disable-next=broad-exception-caught
     except Exception:
         print("".join(traceback.format_exception(*sys.exc_info())))

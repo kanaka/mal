@@ -1,55 +1,73 @@
-import sys, traceback
+import operator
+import sys
+import traceback
+
 import mal_readline
 import mal_types as types
-import reader, printer
+import printer
+import reader
 
 # read
 READ = reader.read_str
 
-# eval
-def EVAL(ast, env):
-    # print('EVAL: ' + printer._pr_str(ast))
 
-    if types._symbol_Q(ast):
-        try:
-            return env[ast]
-        except:
-            raise Exception("'" + ast + "' not found")
-    elif types._vector_Q(ast):
-        return types.Vector(EVAL(a, env) for a in ast)
-    elif types._hash_map_Q(ast):
-        return types.Hash_Map((k, EVAL(v, env)) for k, v in ast.items())
-    elif not types._list_Q(ast):
-        return ast  # primitive value, return unchanged
-    else:
+# eval
+def eval_(ast, env):
+    # This fake loop reduces the diff with later steps.
+    while True:
+
+        # print('EVAL: ' + printer.pr_str(ast))
+
+        if types.symbol_q(ast):
+            if ast in env:
+                return env[ast]
+            raise KeyError("'" + ast + "' not found")
+        if types.vector_q(ast):
+            return types.Vector(eval_(a, env) for a in ast)
+        if types.hash_map_q(ast):
+            return types.HashMap((k, eval_(v, env)) for k, v in ast.items())
+        if not types.list_q(ast) or not ast:
+            return ast  # primitive value, return unchanged
 
         # apply list
-        if len(ast) == 0: return ast
-        f = EVAL(ast[0], env)
+        return apply_(ast, env)
+
+
+def apply_(ast, env):
+    a0 = ast[0]
+    f = eval_(a0, env)
+    if types.function_q(f):
         args = ast[1:]
-        return f(*(EVAL(a, env) for a in args))
+        return f(*(eval_(a, env) for a in args))
+    raise TypeError("Can only apply functions")
+
 
 # print
-PRINT = printer._pr_str
+PRINT = printer.pr_str
 
 # repl
 repl_env = {}
-def REP(str):
-    return PRINT(EVAL(READ(str), repl_env))
 
-repl_env['+'] = lambda a,b: a+b
-repl_env['-'] = lambda a,b: a-b
-repl_env['*'] = lambda a,b: a*b
-repl_env['/'] = lambda a,b: a//b
+
+def rep(str_):
+    return PRINT(eval_(READ(str_), repl_env))
+
+
+repl_env["+"] = operator.add
+repl_env["-"] = operator.sub
+repl_env["*"] = operator.mul
+repl_env["/"] = operator.floordiv
 
 # repl loop
 while True:
     try:
         line = mal_readline.readline("user> ")
-        print(REP(line))
+        print(rep(line))
     except EOFError:
         print()
         break
-    except reader.Blank: continue
+    except reader.Blank:
+        continue
+    # pylint: disable-next=broad-exception-caught
     except Exception:
         print("".join(traceback.format_exception(*sys.exc_info())))
